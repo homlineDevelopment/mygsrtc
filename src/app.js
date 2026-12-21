@@ -64,6 +64,13 @@ app.use((req, res, next) => {
 
 app.use(auth.csrf);
 
+// Health check: confirms the app can reach its database. No login, no data.
+app.get('/healthz', (req, res) => {
+  const { get, drv } = require('./db');
+  try { get('SELECT 1 AS ok'); res.set('Cache-Control', 'no-store').json({ ok: true, database: drv.dialect === 'pg' ? 'postgres' : 'sqlite' }); }
+  catch { res.status(503).json({ ok: false }); }
+});
+
 app.use(require('./routes/auth'));
 app.use(auth.requireLogin);
 app.use(require('./routes/dashboard'));

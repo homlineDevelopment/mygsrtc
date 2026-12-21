@@ -24,6 +24,7 @@ function createDriver() {
     const db = new DatabaseSync(path.join(dataDir, 'hrms.db'));
     db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     db.exec(schema);
+    let depth = 0;
     const drv = {
       dialect: 'sqlite', db,
       exec: (sql) => db.exec(sql),
@@ -31,10 +32,11 @@ function createDriver() {
       all: (sql, ...p) => db.prepare(sql).all(...p),
       run: (sql, ...p) => db.prepare(sql).run(...p),
       tx(fn) {
-        db.exec('BEGIN IMMEDIATE');
-        try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+        if (depth > 0) return fn(); // nested: join the outer transaction
+        db.exec('BEGIN IMMEDIATE'); depth = 1;
+        try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } finally { depth = 0; }
       },
-      lock() {}, unlock() {},
+      lockTx() {},
     };
     return drv;
   }

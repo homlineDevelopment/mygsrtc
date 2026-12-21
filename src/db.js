@@ -180,8 +180,11 @@ function migrate() {
   run("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_v2','1')");
 }
 
-drv.lock();
-try { firstRun(); migrate(); } finally { drv.unlock(); }
+// Fast path: nothing to do once seeded. Otherwise do it in one transaction holding a lock, so cold starts
+// that happen at the same moment cannot clash.
+if (!get("SELECT 1 FROM settings WHERE key='seeded_v1'") || !get("SELECT 1 FROM settings WHERE key='schema_v2'")) {
+  tx(() => { drv.lockTx(); firstRun(); migrate(); });
+}
 
 module.exports = {
   drv, get, all, run, tx, IS_PG, setting, setSetting, allSettings, hasPerm,

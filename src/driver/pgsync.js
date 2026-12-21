@@ -27,6 +27,7 @@ function create({ url, dir }) {
     return m;
   }
 
+  let depth = 0;
   const drv = {
     dialect: 'pg',
     exec: (sql) => { call({ op: 'exec', sql }); },
@@ -37,12 +38,14 @@ function create({ url, dir }) {
       return { changes: r.rowCount, lastInsertRowid: r.rows[0] ? r.rows[0].id : undefined };
     },
     tx(fn) {
-      drv.exec('BEGIN');
+      if (depth > 0) return fn(); // nested: join the outer transaction
+      drv.exec('BEGIN'); depth = 1;
       try { const r = fn(); drv.exec('COMMIT'); return r; }
-      catch (e) { try { drv.exec('ROLLBACK'); } catch { /* already aborted */ } throw e; }
+      catch (e) { try { drv.exec('ROLLBACK'); } catch { /* connection already gone */ } throw e; }
+      finally { depth = 0; }
     },
-    lock: () => drv.exec('SELECT pg_advisory_lock(7731)'),
-    unlock: () => drv.exec('SELECT pg_advisory_unlock(7731)'),
+    // Transaction-level advisory lock: safe behind Neon's pooler, released automatically at COMMIT / ROLLBACK.
+    lockTx: () => drv.exec('SELECT pg_advisory_xact_lock(7731)'),
   };
   return drv;
 }

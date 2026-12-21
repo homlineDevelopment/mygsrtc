@@ -48,11 +48,15 @@ class Client {
 (async () => {
   const server = app.listen(0);
   const base = `http://localhost:${server.address().port}`;
+  let r;
   const C = () => new Client(base);
+
+  // ---------- health check
+  r = await C().get('/healthz'); ok(r.status === 200 && JSON.parse(r.t).database === 'postgres', 'health check reports postgres, no login needed');
 
   // ---------- admin
   const admin = C();
-  let r = await admin.login('admin@mygsrtc.local', 'Admin@12345');
+  r = await admin.login('admin@mygsrtc.local', 'Admin@12345');
   ok(r.status === 302 && r.loc === '/account/password', 'admin first login forces password change');
   await admin.get('/account/password');
   r = await admin.post('/account/password', { current: 'Admin@12345', next: 'Admin@54321x', confirm: 'Admin@54321x' });
