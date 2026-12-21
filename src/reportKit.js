@@ -5,6 +5,8 @@ const PDFDocument = require('pdfkit');
 const T = require('./time');
 
 const NAVY = '17324D';
+const path = require('path');
+const LOGO = path.join(__dirname, '..', 'public', 'img', 'logo-emblem.png');
 
 async function sendExcel(res, rep, filename, orgName) {
   const wb = new ExcelJS.Workbook();
@@ -62,10 +64,11 @@ function sendPdf(res, rep, filename, orgName) {
   const rowH = fs + 9;
 
   const header = () => {
-    doc.font('Helvetica-Bold').fontSize(14).fillColor('#' + NAVY).text(`${orgName} – ${rep.title}`, 28, 28);
-    doc.font('Helvetica').fontSize(8.5).fillColor('#666666').text(`${rep.subtitle || ''}   Generated ${T.fmtStamp(T.stamp())}`);
-    doc.moveDown(0.4);
-    let x = 28; const y = doc.y;
+    try { doc.image(LOGO, 28, 22, { fit: [30, 30] }); } catch { /* logo file missing */ }
+    doc.font('Helvetica-Bold').fontSize(14).fillColor('#' + NAVY).text(`${orgName} – ${rep.title}`, 64, 28);
+    doc.font('Helvetica').fontSize(8.5).fillColor('#666666').text(`${rep.subtitle || ''}   Generated ${T.fmtStamp(T.stamp())}`, 64);
+    doc.moveDown(0.8);
+    let x = 28; const y = Math.max(doc.y, 62);
     doc.rect(28, y, pageW, rowH + 2).fill('#' + NAVY);
     doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(fs);
     rep.columns.forEach((c, i) => { doc.text(String(c.header), x + 2, y + 4, { width: widths[i] - 4, align: c.align || 'left', lineBreak: false, ellipsis: true }); x += widths[i]; });

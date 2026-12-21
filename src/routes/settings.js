@@ -4,6 +4,9 @@ const { requireRole } = require('../auth');
 const { audit } = require('../audit');
 const { flash } = require('../util');
 const sheets = require('../sheets');
+const bcrypt = require('bcryptjs');
+const A = require('../auth');
+const clearData = require('../clearData');
 const T = require('../time');
 const qr = require('../qr');
 
@@ -21,6 +24,7 @@ router.get('/settings', admin, (req, res) => {
     departments: all('SELECT d.*, (SELECT COUNT(*) FROM employees e WHERE e.department_id=d.id) n FROM departments d ORDER BY name'),
     designations: all('SELECT g.*, (SELECT COUNT(*) FROM employees e WHERE e.designation_id=g.id) n FROM designations g ORDER BY name'),
     leaveTypes: all('SELECT * FROM leave_types ORDER BY id'),
+    clearCounts: clearData.counts(),
   });
 });
 
@@ -127,6 +131,34 @@ router.post('/settings/leave-types/:id', admin, (req, res) => {
   audit(req, 'leave_type_update', 'leave_types', Number(req.params.id), { entitlement: ent, applyNow: !!b.apply_now });
   flash(req, 'ok', 'Leave type updated.');
   res.redirect('/settings#leave');
+});
+
+
+// ---- clear test data (password + typed confirmation; always audited)
+router.post('/settings/clear-data', admin, async (req, res) => {
+  const back = '/settings#cleardata';
+  const scopes = [].concat(req.body.scope || []).filter((x) => clearData.SCOPES.includes(x));
+  const alsoSheet = req.body.sheet === '1';
+  const key = 'clear-' + req.user.id;
+  if (!scopes.length && !alsoSheet) { flash(req, 'err', 'Tick at least one thing to clear.'); return res.redirect(back); }
+  if (String(req.body.confirm || '').trim() !== 'CLEAR TEST DATA') { flash(req, 'err', 'Type CLEAR TEST DATA exactly to confirm.'); return res.redirect(back); }
+  if (A.tooManyAttempts(req, key)) { flash(req, 'err', 'Too many wrong passwords. Please wait 15 minutes.'); return res.redirect(back); }
+  const u = get('SELECT password_hash FROM users WHERE id=?', req.user.id);
+  if (!bcrypt.compareSync(String(req.body.password || ''), u.password_hash)) {
+    A.recordFailure(req, key); audit(req, 'data_clear_denied', 'system', null, { reason: 'wrong password' });
+    flash(req, 'err', 'Your password is incorrect.'); return res.redirect(back);
+  }
+  A.clearFailures(req, key);
+  const done = clearData.clear(scopes);
+  audit(req, 'data_cleared', 'system', null, { scopes, sheet: alsoSheet, deleted: done }); // written after any audit clearing, so it always remains
+  let sheetNote = '';
+  if (alsoSheet) {
+    try { await sheets.clearSheet(); sheetNote = ' The Google Sheet Attendance tab was cleared.'; }
+    catch (e) { sheetNote = ` The Google Sheet could not be cleared (${e.message}). If the script is not the latest version, redeploy it or clear the tab by hand.`; }
+  }
+  const parts = Object.entries(done).map(([k, v]) => `${v} ${k}`);
+  flash(req, 'ok', `Cleared: ${parts.length ? parts.join(', ') : 'nothing in the portal'}.${sheetNote}`);
+  res.redirect(back);
 });
 
 // ---- audit log

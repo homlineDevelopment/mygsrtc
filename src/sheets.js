@@ -95,6 +95,9 @@ function status() {
 
 async function test() { return post({ action: 'ping' }); }
 
+// Remove every attendance row from the Google Sheet (keeps the header row). Needs the current script version.
+async function clearSheet() { return post({ action: 'clear' }); }
+
 // Re-queue every attendance row of a month (e.g. after fixing the webhook).
 function requeueMonth(ym) {
   const rows = all('SELECT id FROM attendance WHERE date LIKE ?', ym + '%');
@@ -105,4 +108,4 @@ function requeueMonth(ym) {
 
 function start() { setInterval(() => flush().catch(() => {}), 120000).unref(); }
 
-module.exports = { enqueue, flush, status, test, requeueMonth, start };
+module.exports = { enqueue, flush, status, test, clearSheet, requeueMonth, start };

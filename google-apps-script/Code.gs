@@ -27,6 +27,7 @@ function doPost(e) {
     var sheet = getSheet();
     if (body.action === 'ping') return out({ ok: true, message: 'Connected to "' + sheet.getParent().getName() + '"' });
     if (body.action === 'upsert') { upsert(sheet, body.row); return out({ ok: true }); }
+    if (body.action === 'clear') { if (sheet.getLastRow() > 1) sheet.deleteRows(2, sheet.getLastRow() - 1); return out({ ok: true }); }
     return out({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return out({ ok: false, error: String(err) });

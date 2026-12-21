@@ -35,6 +35,7 @@ app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: 0, etag: true }));
 
+app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'img', 'favicon.ico'), { maxAge: '1d' }));
 app.use(session({
   name: 'gsrtc.sid',
   secret: process.env.SESSION_SECRET || 'dev-only-secret-change-me',

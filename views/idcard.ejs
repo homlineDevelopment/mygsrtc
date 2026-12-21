@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <div class="idc">
-  <div class="hd"><span class="logo">GS</span><span><b><%= org.org_name %></b><small>STAFF IDENTITY CARD</small></span></div>
+  <div class="hd"><img class="logo-img" src="/static/img/logo-emblem.png" alt="" width="40" height="40"><span><b><%= org.org_name %></b><small>STAFF IDENTITY CARD</small></span></div>
   <% if (e.photo) { %><img class="ph" src="/files/<%= e.photo %>" alt="Photo"><% } else { %><div class="ph" style="display:grid;place-items:center;font-size:3rem;color:#9fb0c3"><%= e.name.trim()[0].toUpperCase() %></div><% } %>
   <div class="nm"><%= e.name %></div>
   <div><%= e.designation || '' %></div>

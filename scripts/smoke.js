@@ -54,6 +54,13 @@ class Client {
   // ---------- health check
   r = await C().get('/healthz'); ok(r.status === 200 && JSON.parse(r.t).database === 'postgres', 'health check reports postgres, no login needed');
 
+  // ---------- logo + favicon (public, no login)
+  r = await C().get('/login');
+  ok(/rel="icon"[^>]*href="\/favicon\.ico"/.test(r.t) && /apple-touch-icon/.test(r.t) && /manifest\.webmanifest/.test(r.t) && /\/static\/img\/logo\.png/.test(r.t), 'login page uses the logo and links the favicon set');
+  r = await C().get('/favicon.ico'); ok(r.status === 200 && /icon/.test(r.type) && r.buf.length > 1000 && r.buf.readUInt16LE(2) === 1, '/favicon.ico serves a real .ico file');
+  for (const f of ['logo.png', 'logo-emblem.png', 'favicon-32.png', 'favicon-16.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) { const a = await C().get('/static/img/' + f); ok(a.status === 200 && /png/.test(a.type) && a.buf.slice(1, 4).toString() === 'PNG', `image served: ${f}`); }
+  r = await C().get('/static/manifest.webmanifest'); ok(r.status === 200 && JSON.parse(r.t).icons.length === 2 && JSON.parse(r.t).short_name === 'My GSRTC', 'web app manifest is served and valid');
+
   // ---------- admin
   const admin = C();
   r = await admin.login('admin@mygsrtc.local', 'Admin@12345');
@@ -61,6 +68,7 @@ class Client {
   await admin.get('/account/password');
   r = await admin.post('/account/password', { current: 'Admin@12345', next: 'Admin@54321x', confirm: 'Admin@54321x' });
   ok(r.status === 302 && r.loc === '/', 'admin changed password');
+  r = await admin.get('/'); ok(/class="logo-img" src="\/static\/img\/logo-emblem\.png"/.test(r.t), 'sidebar shows the logo');
   for (const p of ['/', '/staff', '/staff?q=ravi', '/staff/new', '/staff/1', '/staff/4', '/attendance', '/attendance/session', '/attendance/manual', '/corrections', '/leave/approvals', '/leave/approvals?tab=all', '/leave', '/leave/apply', '/calendar', '/calendar?view=week', '/calendar?view=day', '/announcements', '/reports', '/settings', '/audit', '/audit?q=login', '/directory', '/directory?q=a', '/notifications', '/idcard', '/scan']) {
     r = await admin.get(p); ok(r.status === 200, `admin GET ${p} -> ${r.status}`);
     if (r.status !== 200) console.log('     ', (/<p>([^<]*)<\/p>/.exec(r.t) || [])[1]);
@@ -263,6 +271,31 @@ class Client {
   r = await admin.post('/announcements', { title: 'Hello', body: 'Test', department_id: '' }); ok(r.status === 302, 'announcement posted');
   r = await admin.post('/calendar', { title: 'Holiday X', type: 'holiday', start_date: iso(d), end_date: '', notify: '1' }); ok(r.status === 302, 'calendar entry added');
   r = await admin.get('/audit'); ok(/attendance_checkin/.test(r.t), 'audit log has check-in');
+
+  // ---------- clear test data (runs last: it wipes data)
+  const cnt = (sql) => dbm.get(sql).c;
+  const CL = { attendance: 'SELECT COUNT(*) c FROM attendance', leave: 'SELECT COUNT(*) c FROM leave_applications', notif: 'SELECT COUNT(*) c FROM notifications', ann: 'SELECT COUNT(*) c FROM announcements', cal: "SELECT COUNT(*) c FROM calendar_events WHERE type<>'holiday'", hol: "SELECT COUNT(*) c FROM calendar_events WHERE type='holiday'", staff: "SELECT COUNT(*) c FROM users WHERE role<>'admin'" };
+  dbm.run("INSERT INTO attendance(employee_id,date,check_in,status,source) VALUES(?,?,?,?,?)", dbm.get('SELECT id FROM employees WHERE email=?', 'ravi@mygsrtc.local').id, '2026-01-05', '09:00:00', 'Present', 'qr');
+  dbm.run("INSERT INTO calendar_events(title,type,start_date,created_at) VALUES(?,?,?,?)", 'Team meeting', 'meeting', '2026-12-30', '2026-12-21 10:00:00');
+  r = await admin.get('/settings'); ok(/id="cleardata"/.test(r.t) && /CLEAR TEST DATA/.test(r.t), 'Settings has the Clear test data section');
+  ok(cnt(CL.attendance) > 0 && cnt(CL.leave) > 0 && cnt(CL.notif) > 0 && cnt(CL.ann) > 0 && cnt(CL.cal) > 0 && cnt(CL.hol) > 0 && cnt(CL.staff) > 0, 'there is test data of every kind to clear');
+  const before = { a: cnt(CL.attendance), l: cnt(CL.leave), s: cnt(CL.staff) };
+  const okPw = { confirm: 'CLEAR TEST DATA', password: 'Admin@54321x' };
+  r = await ravi.post('/settings/clear-data', { ...okPw, scope: ['attendance'] }); ok(r.status === 403 && cnt(CL.attendance) === before.a, 'staff cannot clear data');
+  await admin.get('/settings');
+  r = await admin.post('/settings/clear-data', { ...okPw }); ok(cnt(CL.attendance) === before.a, 'nothing ticked -> nothing cleared');
+  r = await admin.post('/settings/clear-data', { ...okPw, confirm: 'clear', scope: ['attendance'] }); ok(cnt(CL.attendance) === before.a, 'wrong confirmation text -> nothing cleared');
+  r = await admin.post('/settings/clear-data', { ...okPw, password: 'wrong-password', scope: ['attendance'] }); ok(cnt(CL.attendance) === before.a && !!dbm.get("SELECT 1 FROM audit_logs WHERE action='data_clear_denied'"), 'wrong password -> nothing cleared, attempt audited');
+  r = await admin.post('/settings/clear-data', { ...okPw, scope: ['attendance', 'leave', 'notifications', 'announcements', 'calendar'] });
+  ok(cnt(CL.attendance) === 0 && dbm.get('SELECT COUNT(*) c FROM attendance_punches').c === 0 && cnt(CL.leave) === 0 && dbm.get('SELECT COUNT(*) c FROM leave_approvals').c === 0 && cnt(CL.notif) === 0 && cnt(CL.ann) === 0 && cnt(CL.cal) === 0, 'ticked categories are cleared');
+  ok(cnt(CL.hol) > 0 && cnt(CL.staff) === before.s && cnt(CL.staff) > 0, 'unticked categories (holidays, staff) are kept');
+  ok(dbm.get("SELECT COUNT(*) c FROM users WHERE role='admin'").c >= 1 && dbm.setting('org_name') === 'My GSRTC' && dbm.get('SELECT COUNT(*) c FROM leave_types').c >= 4 && dbm.get('SELECT COUNT(*) c FROM departments').c >= 3, 'administrator, settings, leave types and departments are always kept');
+  ok(!!dbm.get("SELECT 1 FROM audit_logs WHERE action='data_cleared'"), 'the clearing is recorded in the audit log');
+  r = await admin.get('/leave'); ok(r.status === 200 && /days left/.test(r.t), 'leave balances are recreated automatically after clearing');
+  r = await admin.post('/settings/clear-data', { ...okPw, scope: ['holidays', 'audit', 'staff'] });
+  ok(cnt(CL.hol) === 0 && cnt(CL.staff) === 0 && dbm.get("SELECT COUNT(*) c FROM employees").c === 1, 'holidays and all non-admin staff cleared; only the administrator remains');
+  ok(cnt('SELECT COUNT(*) c FROM audit_logs') === 1 && dbm.get('SELECT action FROM audit_logs').action === 'data_cleared', 'audit log cleared except for the record of clearing it');
+  r = await admin.get('/'); ok(r.status === 200, 'administrator dashboard still works on the emptied system');
 
   console.log(`\n${pass} passed, ${fail} failed`);
   server.close();

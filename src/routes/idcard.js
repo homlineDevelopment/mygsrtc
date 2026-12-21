@@ -38,10 +38,10 @@ router.get('/idcard-pdf{/:id}', async (req, res) => {
   doc.pipe(res);
   doc.rect(0, 0, W, H).fill('#ffffff');
   doc.rect(0, 0, W, 74).fill('#17324D');
-  doc.circle(30, 37, 17).fill('#F2A900');
-  doc.fillColor('#17324D').font('Helvetica-Bold').fontSize(11).text('GS', 20, 31, { width: 20, align: 'center' });
-  doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(15).text(org, 56, 24, { width: W - 64 });
-  doc.font('Helvetica').fontSize(7.5).fillColor('#cfe0f2').text('STAFF IDENTITY CARD', 56, 46);
+  doc.roundedRect(10, 17, 40, 40, 8).fill('#ffffff');
+  try { doc.image(path.join(__dirname, '..', '..', 'public', 'img', 'logo-emblem.png'), 12, 19, { fit: [36, 36] }); } catch { /* logo file missing: leave the white tile */ }
+  doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(15).text(org, 58, 24, { width: W - 66 });
+  doc.font('Helvetica').fontSize(7.5).fillColor('#cfe0f2').text('STAFF IDENTITY CARD', 58, 46);
   // photo
   // Photo: stored in the database (older local installs may still have it on disk)
   let photo = null;

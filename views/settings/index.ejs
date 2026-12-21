@@ -1,6 +1,6 @@
 <%- include('../partials/head') %>
 <% const days = String(s.working_days).split(','); %>
-<div class="tabs"><a href="#general">General</a><a href="#permissions">Permissions</a><a href="#sheet">Google Sheet</a><a href="#leave">Leave types</a><a href="#departments">Departments</a><a href="#designations">Designations</a></div>
+<div class="tabs"><a href="#general">General</a><a href="#permissions">Permissions</a><a href="#sheet">Google Sheet</a><a href="#leave">Leave types</a><a href="#departments">Departments</a><a href="#designations">Designations</a><a href="#cleardata">Clear test data</a></div>
 
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <form class="card" id="general" method="post" action="/settings/general">
@@ -112,4 +112,30 @@
   </div>
 <% }) %>
 </div>
+<form class="card" id="cleardata" method="post" action="/settings/clear-data" style="border-color:#f3c6c3">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <h2 style="color:#b3261e">Clear test data</h2>
+  <p class="mute">Permanently deletes the history you tick below, for example after testing. It <b>cannot be undone</b>. Always kept: administrator accounts, these Settings, departments, designations and leave types.</p>
+  <div class="form-grid">
+    <% [
+      ['attendance', 'Attendance history', 'check-ins/outs, scan locations, correction requests, QR sessions'],
+      ['leave', 'Leave applications', 'with approvals, attachments and balances (balances restart from the leave types)'],
+      ['notifications', 'Notifications', 'everyone\'s notification inbox'],
+      ['announcements', 'Announcements', ''],
+      ['calendar', 'Calendar entries', 'meetings, events, training, deadlines (holidays are kept unless ticked below)'],
+      ['holidays', 'Holidays', 'calendar holidays only'],
+      ['audit', 'Audit log', 'removes the record of past actions; the clearing itself is still logged'],
+      ['staff', 'All staff accounts (except administrators)', 'each person is deleted together with their records']
+    ].forEach(([k, label, help]) => { %>
+      <label class="inline-check" style="align-items:flex-start;margin-bottom:.5rem"><input type="checkbox" name="scope" value="<%= k %>">
+        <span><b><%= label %></b> <span class="badge"><%= clearCounts[k] %></span><% if (help) { %><br><small class="mute"><%= help %></small><% } %></span></label>
+    <% }) %>
+    <% if (sync.configured) { %><label class="inline-check" style="align-items:flex-start;margin-bottom:.5rem"><input type="checkbox" name="sheet" value="1"><span><b>Also clear the Google Sheet's Attendance tab</b><br><small class="mute">keeps the header row; needs the latest script version</small></span></label><% } %>
+  </div>
+  <div class="form-grid mt">
+    <div class="field"><label>Type <b>CLEAR TEST DATA</b> to confirm</label><input name="confirm" autocomplete="off" required></div>
+    <div class="field"><label>Your password</label><input type="password" name="password" autocomplete="current-password" required></div>
+  </div>
+  <button class="btn danger" type="submit" data-confirm="Permanently delete the ticked data? This cannot be undone.">Clear the ticked data</button>
+</form>
 <%- include('../partials/foot', { scripts: ['../vendor/leaflet/leaflet.js', 'office-map.js'] }) %>
