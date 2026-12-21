@@ -41,6 +41,11 @@ attendance record and shown to Administration on the dashboard (map and table). 
 a phone/tablet or a PC with good location accuracy. It is a strong deterrent, not a guarantee: phones with spoofed GPS can fool any
 browser-based check, and the rotating QR still has to be scanned from the screen. Administration can record approved off-site duty manually.
 
+**Choosing the office on a map:** *Settings → Choose the office location on the map* lets Administration search an address, click the
+map or drag the pin, and see the allowed-distance ring, then **Save settings**. The map uses OpenStreetMap tiles and OpenStreetMap's
+address search, so the Administrator's browser contacts those services (light, occasional use is within their policy; for heavy use
+switch to a paid tile provider). Leaflet (BSD licence) is bundled in `public/vendor/leaflet`.
+
 Optional: *Settings → Office network check* limits marking to the office Wi-Fi (prefixes such as `192.168.1.`).
 
 ## Connect the Google Sheet

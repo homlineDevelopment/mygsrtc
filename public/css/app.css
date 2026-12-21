@@ -155,3 +155,8 @@ body.guest{background:linear-gradient(160deg,var(--navy),#0e2236)}
 
 /* location map */
 .locplot{width:100%;max-width:340px;height:auto;display:block;margin:0 auto}
+
+/* office map picker */
+.officemap{height:360px;border-radius:10px;border:1px solid var(--line);position:relative;z-index:0}
+.omres{display:block;width:100%;text-align:left;background:none;border:0;padding:.45rem .6rem;border-radius:6px;cursor:pointer;font:inherit}
+.omres:hover{background:#eef3f8}

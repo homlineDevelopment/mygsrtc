@@ -19,12 +19,14 @@ app.disable('x-powered-by');
 // On the office LAN the portal is plain HTTP, so HSTS / upgrade-insecure-requests are off (Vercel adds its own HSTS).
 app.use(helmet({
   hsts: false,
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' }, // map tiles (OpenStreetMap) require a referrer; only the site's origin is sent
   contentSecurityPolicy: {
     useDefaults: true,
     directives: {
       'script-src': ["'self'"],
       'script-src-attr': ["'none'"],
-      'img-src': ["'self'", 'data:'],
+      'img-src': ["'self'", 'data:', 'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org'], // map tiles
+      'connect-src': ["'self'", 'https://nominatim.openstreetmap.org'], // address search on the office map
       'upgrade-insecure-requests': null,
     },
   },

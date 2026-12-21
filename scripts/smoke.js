@@ -244,6 +244,22 @@ class Client {
   const g = C(); r = await g.login('kiran@mygsrtc.local', 'Demo@12345'); ok(r.status === 401, 'inactive user cannot log in');
   await admin.post('/settings/general', { org_name: 'My GSRTC', tagline: 'T', office_start: '09:30', office_end: '18:00', grace_minutes: '10', half_day_hours: '4', working_days: ['1', '2', '3', '4', '5', '6'], qr_refresh_seconds: '45', approval_mode: 'either', allowed_ip_prefixes: '', location_check: '1', location_radius_m: '150' });
   ok(dbm.setting('approval_mode') === 'either' && dbm.setting('office_start') === '09:30', 'settings saved');
+  // ---------- office map picker (Settings)
+  r = await admin.get('/settings');
+  ok(/id="officeMap"/.test(r.t) && /office-map\.js/.test(r.t) && /leaflet\.js/.test(r.t) && /leaflet\.css/.test(r.t), 'settings page has the office map picker');
+  for (const f of ['leaflet.js', 'leaflet.css', 'images/marker-icon.png']) { const a = await admin.get('/static/vendor/leaflet/' + f); ok(a.status === 200, `map asset served: ${f}`); }
+  const hdr = (await fetch(base + '/login')).headers.get('content-security-policy') || '';
+  ok(/img-src[^;]*tile\.openstreetmap\.org/.test(hdr) && /connect-src[^;]*nominatim\.openstreetmap\.org/.test(hdr) && /script-src 'self'(;|$)/.test(hdr), 'CSP allows map tiles and address search but still no outside scripts');
+  const good = { org_name: 'My GSRTC', tagline: 'T', office_start: '09:30', office_end: '18:00', grace_minutes: '10', half_day_hours: '4', working_days: ['1', '2', '3', '4', '5', '6'], qr_refresh_seconds: '45', approval_mode: 'either', allowed_ip_prefixes: '', location_check: '1', location_radius_m: '150' };
+  await admin.get('/settings');
+  r = await admin.post('/settings/general', { ...good, office_lat: '23.022500', office_lng: '72.571400' });
+  ok(dbm.setting('office_lat') === '23.022500' && dbm.setting('office_lng') === '72.571400', 'office location picked on the map is saved');
+  r = await admin.get('/settings'); ok(/value="23\.022500"/.test(r.t), 'the saved office location is shown again (and centres the map)');
+  r = await admin.post('/settings/general', { ...good, office_lat: '95', office_lng: '72.5' });
+  ok(dbm.setting('office_lat') === '23.022500', 'an impossible latitude is rejected and the old value kept');
+  r = await admin.post('/settings/general', { ...good, office_lat: '', office_lng: '' });
+  ok(dbm.setting('office_lat') === '' && dbm.setting('office_lng') === '', 'clearing the pin goes back to the QR screen location');
+
   r = await admin.post('/announcements', { title: 'Hello', body: 'Test', department_id: '' }); ok(r.status === 302, 'announcement posted');
   r = await admin.post('/calendar', { title: 'Holiday X', type: 'holiday', start_date: iso(d), end_date: '', notify: '1' }); ok(r.status === 302, 'calendar entry added');
   r = await admin.get('/audit'); ok(/attendance_checkin/.test(r.t), 'audit log has check-in');

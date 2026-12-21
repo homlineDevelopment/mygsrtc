@@ -28,11 +28,12 @@
         <p><b><%= geo.office.lat.toFixed(5) %>, <%= geo.office.lng.toFixed(5) %></b>
           <% if (geo.office.acc) { %><small class="mute">· accuracy about <%= Math.round(geo.office.acc) %> m</small><% } %><br>
           <small class="mute"><%= geo.office.at ? 'Updated ' + T.fmtStamp(geo.office.at) : 'Set by Administration' %></small>
-          · <a href="<%= maps(geo.office.lat, geo.office.lng) %>" target="_blank" rel="noopener">Open in Maps</a></p>
+          · <a href="<%= maps(geo.office.lat, geo.office.lng) %>" target="_blank" rel="noopener">Open in Maps</a>
+          · <a href="/settings#office">Choose on map</a></p>
       <% } else if (geo.session) { %>
-        <p class="mute">The session is running but this screen has not shared its location yet. Open <a href="/attendance/session">Attendance QR</a> and allow location.</p>
+        <p class="mute">The session is running but this screen has not shared its location yet. Open <a href="/attendance/session">Attendance QR</a> and allow location, or <a href="/settings#office">choose the office on a map</a>.</p>
       <% } else { %>
-        <p class="mute">No attendance session is running. Start one from <a href="/attendance/session">Attendance QR</a>; that screen then shares its location.</p>
+        <p class="mute">No attendance session is running. Start one from <a href="/attendance/session">Attendance QR</a>; that screen then shares its location. Or <a href="/settings#office">choose the office on a map</a>.</p>
       <% } %>
       <% if (!geo.locationOn) { %><p class="notice">The location check is switched off in Settings, so scan positions are not collected.</p><% } %>
     </div>
