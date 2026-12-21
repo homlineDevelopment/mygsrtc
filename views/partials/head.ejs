@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17324D">
+<title><%= title ? title + ' · ' : '' %><%= org.org_name %></title>
+<link rel="stylesheet" href="/static/css/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317324D'/%3E%3Ctext x='16' y='21' font-size='13' font-weight='700' text-anchor='middle' fill='%23F2A900' font-family='Arial'%3EGS%3C/text%3E%3C/svg%3E">
+</head>
+<body class="<%= user ? 'app' : 'guest' %>" data-csrf="<%= csrf %>">
+<% if (user) {
+  const role = user.role;
+  const nav = [];
+  nav.push(['/', 'Dashboard', 'home']);
+  if (role !== 'admin') nav.push(['/scan', 'Mark attendance', 'qr']);
+  if (role === 'staff') {
+    nav.push(['/attendance/my', 'My attendance', 'clock']);
+    nav.push(['/leave', 'My leave', 'leaf']);
+    nav.push(['/corrections', 'Corrections', 'edit']);
+    nav.push(['/idcard', 'My ID card', 'id']);
+  } else {
+    nav.push(['/attendance', 'Attendance', 'clock']);
+    if (role === 'admin') nav.push(['/attendance/session', 'Attendance QR', 'qr']);
+    nav.push(['/leave/approvals', 'Leave approvals', 'check']);
+    nav.push(['/leave', 'My leave', 'leaf']);
+    nav.push(['/staff', 'Staff', 'users']);
+    if (role === 'admin') nav.push(['/corrections', 'Corrections', 'edit']);
+    if (role !== 'admin') nav.push(['/idcard', 'My ID card', 'id']);
+  }
+  nav.push(['/directory', 'Directory', 'book']);
+  nav.push(['/calendar', 'Calendar', 'cal']);
+  nav.push(['/announcements', 'Announcements', 'mega']);
+  nav.push(['/reports', 'Reports', 'chart']);
+  if (role === 'admin') { nav.push(['/settings', 'Settings', 'gear']); nav.push(['/audit', 'Audit log', 'shield']); }
+  const active = (p) => p === '/' ? path === '/' : (path === p || path.startsWith(p + '/')) && !nav.some(([q]) => q.length > p.length && (path === q || path.startsWith(q + '/')));
+%>
+<div class="shell">
+  <aside class="side" id="side">
+    <a class="brand" href="/"><span class="logo">GS</span><span><b><%= org.org_name %></b><small><%= org.tagline %></small></span></a>
+    <nav>
+      <% nav.forEach(([href, label]) => { %>
+        <a href="<%= href %>" class="<%= active(href) ? 'on' : '' %>"><%= label %></a>
+      <% }) %>
+    </nav>
+    <div class="side-foot">
+      <div class="me">
+        <% if (user.photo) { %><img class="avatar" src="/files/<%= user.photo %>" alt=""><% } else { %><span class="avatar ph"><%= user.name.trim()[0].toUpperCase() %></span><% } %>
+        <span><b><%= user.name %></b><small><%= roleLabel[user.role] %><%= user.designation ? ' · ' + user.designation : '' %></small></span>
+      </div>
+      <a href="/profile">My profile</a>
+      <a href="/account/password">Change password</a>
+      <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="linklike" type="submit">Sign out</button></form>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <button class="menu-btn" id="menuBtn" aria-label="Menu" type="button">☰</button>
+      <h1><%= title %></h1>
+      <a class="bell" href="/notifications" title="Notifications">🔔<% if (unread) { %><span class="dot"><%= unread > 99 ? '99+' : unread %></span><% } %></a>
+    </header>
+    <main class="content">
+      <% if (flash) { %><div class="alert <%= flash.type === 'ok' ? 'ok' : 'err' %>" role="status"><%= flash.msg %></div><% } %>
+<% } else { %>
+<main class="guest-wrap">
+<% } %>

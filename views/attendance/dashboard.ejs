@@ -1,0 +1,36 @@
+<%- include('../partials/head') %>
+<form class="filters" method="get" action="/attendance">
+  <div><label>Date</label><input type="date" name="date" value="<%= date %>" max="<%= T.today() %>" data-autosubmit></div>
+  <div><label>Department</label><select name="dept" data-autosubmit><option value="">All</option><% departments.forEach((d) => { %><option value="<%= d.id %>" <%= String(dept) === String(d.id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+  <div class="grow"><label>Search</label><input name="q" value="<%= q %>" placeholder="Name or ID"></div>
+  <button class="btn" type="submit">Filter</button>
+  <a class="btn alt" href="/reports/daily?date=<%= date %>&dept=<%= dept || '' %>">Report</a>
+  <% if (user.role === 'admin') { %><a class="btn alt" href="/attendance/manual?date=<%= date %>">Manual entry</a><% } %>
+</form>
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat ok"><b><%= c.present %></b><span>Present</span></div>
+  <div class="stat err"><b><%= c.absent %></b><span>Absent</span></div>
+  <div class="stat info"><b><%= c.onLeave %></b><span>On leave</span></div>
+  <div class="stat warn"><b><%= c.notOut %></b><span>Not checked out</span></div>
+</div>
+<% if (sync) { %>
+<div class="card row between">
+  <div>Google Sheet:
+    <% if (!sync.configured) { %><span class="badge b-warn">Not connected</span> <a href="/settings#sheet">Set up</a>
+    <% } else if (sync.pending) { %><span class="badge b-warn"><%= sync.pending %> waiting to sync</span> <small><%= sync.lastError || '' %></small>
+    <% } else { %><span class="badge b-ok">In sync</span><% } %></div>
+  <form method="post" action="/attendance/sheet/resync" class="row" data-confirm="Re-send this month's records to the Google Sheet?"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="month" name="month" value="<%= date.slice(0,7) %>" style="width:auto"><button class="btn alt sm" type="submit">Resend month</button></form>
+</div>
+<% } %>
+<div class="card flat"><div class="tbl-wrap"><table>
+  <tr><th>ID</th><th>Name</th><th>Department</th><th>Status</th><th>Check-ins / outs</th><th>Total hours</th><th>Source</th><% if (user.role === 'admin') { %><th></th><% } %></tr>
+  <% rows.forEach((r) => { %>
+    <tr><td><%= r.emp_code %></td><td><a href="/staff/<%= r.id %>"><%= r.name %></a><br><small><%= r.designation || '' %></small></td><td><%= r.department || '' %></td>
+      <td><span class="code c-<%= r.code %>"><%= r.code %></span> <small><%= CODES[r.code] %></small><% if (r.att && r.att.early) { %> <span class="badge b-warn">Early out</span><% } %></td>
+      <td><%= punchText(r.punches) %><% if (r.punches.length && !r.punches[r.punches.length - 1].out_time) { %> <span class="badge b-ok">In office</span><% } %></td><td><b><%= r.att && r.att.total_minutes ? T.fmtDur(r.att.total_minutes) : '' %></b></td>
+      <td><small><%= r.att ? r.att.source : '' %></small><% if (r.att && r.att.remarks) { %><br><small class="mute"><%= r.att.remarks %></small><% } %></td>
+      <% if (user.role === 'admin') { %><td><a class="btn alt sm" href="/attendance/manual?emp=<%= r.id %>&date=<%= date %>">Correct</a></td><% } %></tr>
+  <% }) %>
+  <% if (!rows.length) { %><tr><td colspan="8" class="empty">No staff found.</td></tr><% } %>
+</table></div></div>
+<%- include('../partials/foot') %>

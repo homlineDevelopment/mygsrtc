@@ -1,0 +1,15 @@
+<%- include('../partials/head') %>
+<div class="row between" style="margin-bottom:1rem">
+  <div><b><%= rep.title %></b><br><small><%= rep.subtitle %></small></div>
+  <div class="row">
+    <a class="btn alt sm" href="/reports">‹ Reports</a>
+    <% if (canExport) { %><a class="btn sm" href="/reports/<%= name %>?<%= qs %>&format=xlsx">Excel</a><a class="btn sm" href="/reports/<%= name %>?<%= qs %>&format=pdf">PDF</a><% } %>
+  </div>
+</div>
+<div class="card flat"><div class="tbl-wrap"><table class="<%= name === 'register' ? 'reg' : '' %>">
+  <tr><% rep.columns.forEach((c) => { %><th class="<%= c.align === 'right' ? 'num' : '' %>"><%= c.header %></th><% }) %></tr>
+  <% rep.rows.forEach((r) => { %><tr><% r.forEach((v, i) => { const isCode = name === 'register' && i >= 2 && i < r.length - 7 && v; %>
+    <td class="<%= rep.columns[i].align === 'right' ? 'num' : '' %>"><% if (isCode) { %><span class="code c-<%= v %>"><%= v %></span><% } else { %><%= v %><% } %></td><% }) %></tr><% }) %>
+  <% if (!rep.rows.length) { %><tr><td colspan="<%= rep.columns.length %>" class="empty">No records.</td></tr><% } %>
+</table></div></div>
+<%- include('../partials/foot') %>

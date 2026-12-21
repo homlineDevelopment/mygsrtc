@@ -1,0 +1,34 @@
+<%- include('partials/head') %>
+<div class="card scan" id="scanCard" data-secure-url="<%= secureUrl || '' %>">
+  <h2>Mark attendance</h2>
+  <p class="mute">Scan the QR code shown on the office screen to <b>check in</b> or <b>check out</b>.</p>
+  <div class="card" style="background:#f6f9fc;text-align:left">
+    Today: <b><%= isIn ? 'Checked IN' : (list.length ? 'Checked OUT' : 'Not checked in') %></b>
+    <% if (list.length) { %> · Total worked <b><%= T.fmtDur(today.total_minutes) %></b><% } %><br>
+    <% list.forEach((p) => { %><small><%= p.in_time ? T.fmtTime(p.in_time) : '?' %> → <%= p.out_time ? T.fmtTime(p.out_time) : 'now' %></small><br><% }) %>
+    <small class="mute"><%= sessionKind === 'in' ? 'The office screen is set to CHECK IN.' : sessionKind === 'out' ? 'The office screen is set to CHECK OUT.' : sessionKind === 'both' ? 'The office screen is set to CHECK IN / OUT: each scan switches between checking in and checking out, so you can go out and come back.' : 'No attendance session is running right now.' %></small>
+  </div>
+
+  <div id="liveBox" hidden>
+    <div class="viewfinder"><video id="scanVideo" playsinline muted></video><div class="frame"></div></div>
+    <p class="mute" id="liveHint">Point the camera at the QR code…</p>
+    <button class="btn alt sm" id="stopBtn" type="button">Stop camera</button>
+  </div>
+
+  <div id="startBox">
+    <button class="btn amber block" id="startBtn" type="button" style="font-size:1.1rem;padding:.9rem" hidden>📷 Start camera scanner</button>
+    <a class="btn amber block" id="secureBtn" href="#" hidden style="font-size:1.1rem;padding:.9rem">🔒 Open secure camera scanner</a>
+    <p class="mute" id="secureNote" hidden style="margin-top:.6rem">Your phone will show a warning about the certificate the first time. Tap <b>Advanced → Proceed</b> (Chrome) or <b>Show details → visit this website</b> (Safari). This is the office server's own certificate, and you only need to do it once.</p>
+  </div>
+
+  <div id="scanMsg" class="alert err" hidden style="margin-top:1rem"></div>
+  <div id="scanBusy" class="mute" hidden style="margin-top:1rem">Reading the code…</div>
+
+  <details style="margin-top:1.2rem;text-align:left">
+    <summary class="mute" style="cursor:pointer">Camera not working? Use a photo instead</summary>
+    <label class="btn alt block" for="qrPhoto" style="margin-top:.6rem">📷 Take photo of QR</label>
+    <input id="qrPhoto" type="file" accept="image/*" capture="environment" hidden>
+  </details>
+  <canvas id="scanCanvas" hidden></canvas>
+</div>
+<%- include('partials/foot', { scripts: ['vendor/jsQR.js', 'scan.js'] }) %>

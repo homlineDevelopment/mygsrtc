@@ -1,0 +1,14 @@
+<%- include('../partials/head') %>
+<form class="filters" method="get" action="/audit">
+  <div class="grow"><label>Search</label><input name="q" value="<%= q %>" placeholder="Name, entity or detail"></div>
+  <div><label>Action</label><select name="action" data-autosubmit><option value="">All</option><% actions.forEach((a) => { %><option <%= action === a ? 'selected' : '' %>><%= a %></option><% }) %></select></div>
+  <button class="btn" type="submit">Filter</button>
+</form>
+<div class="card flat"><div class="tbl-wrap"><table>
+  <tr><th>When</th><th>Who</th><th>Action</th><th>Entity</th><th>Details</th><th>IP</th></tr>
+  <% rows.forEach((r) => { %><tr><td style="white-space:nowrap"><%= T.fmtStamp(r.created_at) %></td><td><%= r.name || 'system' %></td><td><span class="badge"><%= r.action %></span></td>
+    <td><%= r.entity || '' %><%= r.entity_id ? ' #' + r.entity_id : '' %></td><td><small style="word-break:break-all"><%= r.details %></small></td><td><small><%= r.ip || '' %></small></td></tr><% }) %>
+  <% if (!rows.length) { %><tr><td colspan="6" class="empty">No entries.</td></tr><% } %>
+</table></div></div>
+<div class="pager"><% if (page > 1) { %><a class="btn alt sm" href="?q=<%= encodeURIComponent(q) %>&action=<%= encodeURIComponent(action) %>&page=<%= page - 1 %>">‹ Newer</a><% } %><span>Page <%= page %> of <%= pages %></span><% if (page < pages) { %><a class="btn alt sm" href="?q=<%= encodeURIComponent(q) %>&action=<%= encodeURIComponent(action) %>&page=<%= page + 1 %>">Older ›</a><% } %></div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,16 @@
+<%- include('../partials/head') %>
+<form class="filters" method="get" action="/directory">
+  <div class="grow"><label>Search</label><input name="q" value="<%= q %>" placeholder="Name, designation or ID"></div>
+  <div><label>Department</label><select name="dept" data-autosubmit><option value="">All</option><% departments.forEach((d) => { %><option value="<%= d.id %>" <%= String(dept) === String(d.id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+  <button class="btn" type="submit">Search</button>
+</form>
+<div class="grid g3">
+  <% rows.forEach((e) => { %>
+    <div class="card row" style="flex-wrap:nowrap;margin:0">
+      <% if (e.photo) { %><img class="avatar" style="width:52px;height:52px" src="/files/<%= e.photo %>" alt=""><% } else { %><span class="avatar ph" style="width:52px;height:52px"><%= e.name.trim()[0].toUpperCase() %></span><% } %>
+      <div><b><%= e.name %></b><br><small><%= e.designation || '' %><%= e.department ? ' · ' + e.department : '' %></small><br><small><%= e.emp_code %><%= e.mobile ? ' · ' + e.mobile : '' %></small></div>
+    </div>
+  <% }) %>
+</div>
+<% if (!rows.length) { %><div class="card empty">No one found.</div><% } %>
+<%- include('../partials/foot') %>

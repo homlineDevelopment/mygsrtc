@@ -1,0 +1,17 @@
+<%- include('partials/head') %>
+<div class="auth-card">
+  <div class="logo">GS</div>
+  <h1><%= org.org_name %></h1>
+  <p class="sub"><%= org.tagline %></p>
+  <% if (error) { %><div class="alert err"><%= error %></div><% } %>
+  <form method="post" action="/login" autocomplete="on">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="field"><label for="identifier">Email, mobile or Employee ID</label>
+      <input id="identifier" name="identifier" value="<%= ident %>" required autofocus autocomplete="username"></div>
+    <div class="field"><label for="password">Password</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password"></div>
+    <button class="btn block" type="submit">Sign in</button>
+  </form>
+  <p class="center mute" style="margin-top:1rem"><a href="/forgot">Forgot password?</a></p>
+</div>
+<%- include('partials/foot') %>

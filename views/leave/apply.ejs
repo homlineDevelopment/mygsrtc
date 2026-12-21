@@ -1,0 +1,23 @@
+<%- include('../partials/head') %>
+<% if (error) { %><div class="alert err"><%= error %></div><% } %>
+<div class="grid g-main">
+<form class="card" id="leaveForm" method="post" action="/leave/apply" enctype="multipart/form-data">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="form-grid">
+    <div class="field full"><label>Leave type *</label><select name="leave_type_id" required><option value="">Choose…</option>
+      <% types.forEach((t) => { const b = balances.find((x) => x.leave_type_id === t.id); %><option value="<%= t.id %>" <%= String(f.leave_type_id) === String(t.id) ? 'selected' : '' %>><%= t.name %><%= b && !b.unlimited ? ' – ' + b.remaining + ' left' : '' %></option><% }) %></select></div>
+    <div class="field"><label>From *</label><input type="date" name="from_date" value="<%= f.from_date || '' %>" required></div>
+    <div class="field"><label>To *</label><input type="date" name="to_date" value="<%= f.to_date || f.from_date || '' %>" required></div>
+    <div class="field"><label>Half day (single date only)</label><select name="half_day"><option value="">Full day(s)</option><option value="first" <%= f.half_day === 'first' ? 'selected' : '' %>>First half</option><option value="second" <%= f.half_day === 'second' ? 'selected' : '' %>>Second half</option></select></div>
+    <div class="field"><label>Days counted</label><div style="padding:.55rem 0;font-weight:700" id="dayCount">–</div><div class="hint">Weekly offs and holidays are skipped.</div></div>
+    <div class="field full"><label>Reason *</label><textarea name="reason" required><%= f.reason || '' %></textarea><div class="hint">Only your approvers can read this.</div></div>
+    <div class="field full"><label>Supporting document (optional)</label><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"><div class="hint">PDF, image or Word, up to 8 MB.</div></div>
+  </div>
+  <button class="btn" type="submit">Submit application</button> <a class="btn alt" href="/leave">Cancel</a>
+</form>
+<div class="card"><h2>Your balance</h2>
+  <table><% balances.forEach((b) => { %><tr><td><%= b.name %></td><td class="num"><b><%= b.unlimited ? '–' : b.remaining %></b></td></tr><% }) %></table>
+  <p class="mute">Leave is deducted from your balance only after final approval.</p>
+</div>
+</div>
+<%- include('../partials/foot') %>

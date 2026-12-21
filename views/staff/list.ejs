@@ -1,0 +1,18 @@
+<%- include('../partials/head') %>
+<form class="filters" method="get" action="/staff">
+  <div class="grow"><label>Search</label><input name="q" value="<%= q %>" placeholder="Name, ID, email or mobile"></div>
+  <div><label>Department</label><select name="dept" data-autosubmit><option value="">All</option><% departments.forEach((d) => { %><option value="<%= d.id %>" <%= String(dept) === String(d.id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+  <div><label>Designation</label><select name="desig" data-autosubmit><option value="">All</option><% designations.forEach((d) => { %><option value="<%= d.id %>" <%= String(desig) === String(d.id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+  <div><label>Status</label><select name="status" data-autosubmit><option value="">All</option><% ['active','inactive','suspended'].forEach((s) => { %><option <%= status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></div>
+  <button class="btn" type="submit">Search</button>
+  <% if (user.role === 'admin') { %><a class="btn amber" href="/staff/new">+ Add staff</a><% } %>
+</form>
+<div class="card flat"><div class="tbl-wrap"><table>
+  <tr><th>ID</th><th>Name</th><th>Designation</th><th>Department</th><th>Role</th><th>Contact</th><th>Status</th></tr>
+  <% rows.forEach((e) => { %>
+    <tr><td><%= e.emp_code %></td><td><a href="/staff/<%= e.id %>"><b><%= e.name %></b></a></td><td><%= e.designation || '' %></td><td><%= e.department || '' %></td>
+      <td><%= roleLabel[e.role] %></td><td><%= e.mobile || '' %><br><small><%= e.email || '' %></small></td><td><span class="badge <%= badge(e.status) %>"><%= e.status %></span></td></tr>
+  <% }) %>
+  <% if (!rows.length) { %><tr><td colspan="7" class="empty">No staff match.</td></tr><% } %>
+</table></div></div>
+<%- include('../partials/foot') %>

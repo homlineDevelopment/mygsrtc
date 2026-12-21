@@ -1,0 +1,207 @@
+const router = require('express').Router();
+const QRCode = require('qrcode');
+const { get, all, run, tx } = require('../db');
+const { requireRole } = require('../auth');
+const { audit } = require('../audit');
+const { notify, notifyRole } = require('../notify');
+const { lists, flash } = require('../util');
+const qr = require('../qr');
+const att = require('../attendanceStatus');
+const sheets = require('../sheets');
+const punches = require('../punches');
+const T = require('../time');
+
+const viewers = requireRole('admin', 'director', 'asst_director');
+const STATUSES = ['Present', 'Half Day', 'Official Duty', 'Work From Home'];
+
+// ------------------------------------------------------------ staff scans the QR with the phone camera
+router.get('/a/:token', (req, res) => {
+  const u = req.user;
+  const show = (ok, title, message, extra = {}) => res.status(ok ? 200 : 400).render('scan-result', { title: 'Attendance', ok, heading: title, message, ...extra });
+
+  const emp = get('SELECT track_attendance FROM employees WHERE id=?', u.employee_id);
+  if (!emp.track_attendance) return show(false, 'Not required', 'Attendance marking is not enabled for your account.');
+  if (!qr.ipAllowed(req.ip)) {
+    audit(req, 'attendance_rejected', 'attendance', null, { reason: 'network', ip: req.ip });
+    return show(false, 'Wrong network', 'Please connect to the office Wi-Fi to mark attendance. If you are on approved off-site duty, ask Administration to record it.');
+  }
+  const v = qr.validate(req.params.token);
+  if (v.error) { audit(req, 'attendance_rejected', 'attendance', null, { reason: 'token' }); return show(false, 'Could not mark attendance', v.error); }
+
+  const r = punches.scan(u.employee_id, v.session.kind, req.ip);
+  if (!r.ok) return show(false, r.title, r.message);
+  sheets.enqueue(r.id);
+  audit(req, r.kind === 'in' ? 'attendance_checkin' : 'attendance_checkout', 'attendance', r.id, { time: r.now, late: !!r.late, early: !!(r.row && r.row.early), totalMinutes: r.total });
+  const total = `Total worked today: ${T.fmtDur(r.total)}.`;
+  if (r.kind === 'in') {
+    return show(true, r.late ? 'Checked in (late)' : 'Checked in', `Check-in recorded at ${T.fmtTime(r.now)}.${r.late ? ' This is after the grace period, so it is marked as Late Arrival.' : ''}${r.first ? '' : ' Welcome back.'}`, { time: r.now });
+  }
+  show(true, 'Checked out', `Check-out recorded at ${T.fmtTime(r.now)}. ${total}${r.row.early ? ' This is before the office closing time (Early Departure).' : ''}${r.missingIn ? ' No check-in was found for today; Administration can review this.' : ''} You can check in again if you return.`, { time: r.now });
+});
+
+// Photo-scan page (works on plain HTTP, where live camera access is blocked by browsers)
+router.get('/scan', (req, res) => {
+  const port = req.app.locals.httpsPort;
+  const host = (req.headers.host || '').split(':')[0];
+  const today = get('SELECT * FROM attendance WHERE employee_id=? AND date=?', req.user.employee_id, T.today()) || {};
+  const list = today.id ? punches.intervals(today.id) : [];
+  const isIn = list.length > 0 && !list[list.length - 1].out_time;
+  const sess = qr.activeSession();
+  res.render('scan', { title: 'Mark attendance', today, list, isIn, sessionKind: sess ? sess.kind : null, secureUrl: port && host ? `https://${host}:${port}/scan` : null });
+});
+
+// ------------------------------------------------------------ Admin: QR display screen
+router.get('/attendance/session', requireRole('admin'), (req, res) => {
+  res.render('attendance/session', { title: 'Attendance QR', session: qr.activeSession(), refresh: Number(res.locals.org.qr_refresh_seconds) || 45 });
+});
+router.post('/attendance/session/start', requireRole('admin'), (req, res) => {
+  const kind = ['in', 'out', 'both'].includes(req.body.kind) ? req.body.kind : 'both';
+  const id = qr.startSession(kind, req.user.id);
+  audit(req, 'attendance_session_start', 'attendance_session', id, { kind });
+  res.redirect('/attendance/session');
+});
+router.post('/attendance/session/stop', requireRole('admin'), (req, res) => {
+  const s = qr.activeSession();
+  if (s) { qr.endSession(s.id); audit(req, 'attendance_session_stop', 'attendance_session', s.id, {}); }
+  res.redirect('/attendance/session');
+});
+router.get('/attendance/qr.json', requireRole('admin'), async (req, res) => {
+  const s = qr.activeSession();
+  if (!s) return res.json({ active: false });
+  const t = qr.currentToken(s);
+  const url = `${qr.baseUrl(req)}/a/${t.token}`;
+  const image = await QRCode.toDataURL(url, { width: 560, margin: 1, errorCorrectionLevel: 'M' });
+  const count = get(`SELECT COUNT(*) c FROM attendance WHERE date=? AND ${s.kind === 'out' ? 'check_out' : 'check_in'} IS NOT NULL`, s.date).c;
+  res.set('Cache-Control', 'no-store').json({ active: true, kind: s.kind, image, nextIn: t.nextIn, count, host: qr.baseUrl(req) });
+});
+
+// ------------------------------------------------------------ dashboard (Admin / Director / Asst. Director)
+router.get('/attendance', (req, res) => {
+  if (req.user.role === 'staff') return res.redirect('/attendance/my');
+  const date = T.isDate(req.query.date) ? req.query.date : T.today();
+  const dept = Number(req.query.dept) || 0;
+  const q = String(req.query.q || '').trim();
+  const where = ['u.status=\'active\'', 'e.track_attendance=1'], p = [];
+  if (dept) { where.push('e.department_id=?'); p.push(dept); }
+  if (q) { where.push('(e.name LIKE ? OR e.emp_code LIKE ?)'); p.push(`%${q}%`, `%${q}%`); }
+  const emps = all(
+    `SELECT e.id,e.emp_code,e.name,d.name department,g.name designation FROM employees e
+       JOIN users u ON u.employee_id=e.id LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN designations g ON g.id=e.designation_id
+      WHERE ${where.join(' AND ')} ORDER BY e.emp_code`, ...p);
+  const mx = att.matrix(emps.map((e) => e.id), [date]);
+  const c = { present: 0, late: 0, absent: 0, onLeave: 0, notOut: 0 };
+  const rows = emps.map((e) => {
+    const cell = mx.get(e.id).get(date);
+    if (['P', 'LT', 'HD', 'OD'].includes(cell.code)) c.present++;
+    if (cell.code === 'LT') c.late++;
+    if (cell.code === 'A') c.absent++;
+    if (cell.code === 'L') c.onLeave++;
+    if (cell.att && cell.att.check_in && !cell.att.check_out) c.notOut++;
+    return { ...e, ...cell };
+  });
+  res.render('attendance/dashboard', { title: 'Attendance', date, dept, q, rows, c, CODES: att.CODES, sync: req.user.role === 'admin' ? sheets.status() : null, ...lists() });
+});
+
+// ------------------------------------------------------------ my attendance
+router.get('/attendance/my', (req, res) => {
+  const ym = T.isMonth(req.query.month) ? req.query.month : T.thisMonth();
+  const dates = T.monthDates(ym);
+  const mx = att.matrix([req.user.employee_id], dates).get(req.user.employee_id);
+  const rows = [...mx.entries()].map(([d, v]) => ({ date: d, ...v })).reverse();
+  res.render('attendance/my', { title: 'My attendance', ym, rows, totals: att.totals(mx), CODES: att.CODES, prev: T.addMonths(ym, -1), next: T.addMonths(ym, 1) });
+});
+
+// ------------------------------------------------------------ Admin manual entry / correction (reason + audit mandatory)
+function applyManual(req, { employee_id, date, check_in, check_out, status, reason }) {
+  const ci = T.isTime(check_in) ? check_in.slice(0, 5) + ':00' : null;
+  const co = T.isTime(check_out) ? check_out.slice(0, 5) + ':00' : null;
+  const f = att.flagsFor(ci, co);
+  const before = get('SELECT * FROM attendance WHERE employee_id=? AND date=?', employee_id, date);
+  let id;
+  if (before) {
+    run('UPDATE attendance SET check_in=?,check_out=?,status=?,late=?,early=?,source=?,remarks=?,updated_at=? WHERE id=?',
+      ci, co, status, f.late, f.early, 'manual', reason, T.stamp(), before.id);
+    id = before.id;
+  } else {
+    id = Number(run('INSERT INTO attendance(employee_id,date,check_in,check_out,status,late,early,source,remarks,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+      employee_id, date, ci, co, status, f.late, f.early, 'manual', reason, T.stamp(), T.stamp()).lastInsertRowid);
+  }
+  punches.setSingle(id, employee_id, date, ci, co);
+  audit(req, 'attendance_correction', 'attendance', id, { employee_id, date, before: before ? { in: before.check_in, out: before.check_out, status: before.status } : null, after: { in: ci, out: co, status }, reason });
+  sheets.enqueue(id);
+  return id;
+}
+
+router.get('/attendance/manual', requireRole('admin'), (req, res) => {
+  const emps = all('SELECT e.id,e.name,e.emp_code FROM employees e JOIN users u ON u.employee_id=e.id WHERE e.track_attendance=1 AND u.status=\'active\' ORDER BY e.name');
+  res.render('attendance/manual', { title: 'Manual attendance entry', emps, STATUSES, f: { employee_id: req.query.emp || '', date: T.isDate(req.query.date) ? req.query.date : T.today() }, error: null });
+});
+router.post('/attendance/manual', requireRole('admin'), (req, res) => {
+  const b = req.body;
+  const emps = all('SELECT e.id,e.name,e.emp_code FROM employees e JOIN users u ON u.employee_id=e.id WHERE e.track_attendance=1 AND u.status=\'active\' ORDER BY e.name');
+  const fail = (error) => res.status(422).render('attendance/manual', { title: 'Manual attendance entry', emps, STATUSES, f: b, error });
+  if (!get('SELECT 1 FROM employees WHERE id=?', b.employee_id)) return fail('Choose an employee.');
+  if (!T.isDate(b.date) || b.date > T.today()) return fail('Choose a valid date that is not in the future.');
+  if (!STATUSES.includes(b.status)) return fail('Choose a valid status.');
+  if (!String(b.reason || '').trim()) return fail('A reason is required for every manual entry.');
+  if (!T.isTime(b.check_in) && !T.isTime(b.check_out)) return fail('Enter a check-in and/or check-out time.');
+  applyManual(req, { employee_id: Number(b.employee_id), date: b.date, check_in: b.check_in, check_out: b.check_out, status: b.status, reason: String(b.reason).trim() });
+  flash(req, 'ok', 'Attendance saved and recorded in the audit log.');
+  res.redirect(`/attendance?date=${b.date}`);
+});
+
+// ------------------------------------------------------------ correction requests (staff -> admin)
+router.get('/corrections', (req, res) => {
+  const isAdmin = req.user.role === 'admin';
+  const rows = all(
+    `SELECT c.*, e.name, e.emp_code FROM attendance_corrections c JOIN employees e ON e.id=c.employee_id
+      ${isAdmin ? '' : 'WHERE c.employee_id=?'} ORDER BY (c.status='pending') DESC, c.id DESC LIMIT 100`, ...(isAdmin ? [] : [req.user.employee_id]));
+  res.render('attendance/corrections', { title: 'Attendance corrections', rows, isAdmin, today: T.today() });
+});
+router.post('/corrections', (req, res) => {
+  const b = req.body;
+  if (req.user.role === 'admin') return res.redirect('/attendance/manual');
+  const reason = String(b.reason || '').trim();
+  if (!T.isDate(b.date) || b.date > T.today() || !reason || (!T.isTime(b.check_in) && !T.isTime(b.check_out))) {
+    flash(req, 'err', 'Enter a valid past date, at least one time, and a reason.');
+    return res.redirect('/corrections');
+  }
+  const r = run('INSERT INTO attendance_corrections(employee_id,date,check_in,check_out,reason,created_at) VALUES(?,?,?,?,?,?)',
+    req.user.employee_id, b.date, T.isTime(b.check_in) ? b.check_in : null, T.isTime(b.check_out) ? b.check_out : null, reason, T.stamp());
+  notifyRole('admin', 'Attendance correction requested', `${req.user.name} for ${T.fmtDate(b.date)}`, '/corrections');
+  audit(req, 'correction_request', 'attendance_correction', Number(r.lastInsertRowid), { date: b.date });
+  flash(req, 'ok', 'Correction request sent to Administration.');
+  res.redirect('/corrections');
+});
+router.post('/corrections/:id/review', requireRole('admin'), (req, res) => {
+  const c = get('SELECT * FROM attendance_corrections WHERE id=? AND status=\'pending\'', req.params.id);
+  if (!c) { flash(req, 'err', 'Request not found or already handled.'); return res.redirect('/corrections'); }
+  const approve = req.body.decision === 'approve';
+  const remarks = String(req.body.remarks || '').trim();
+  if (!approve && !remarks) { flash(req, 'err', 'Please add remarks when rejecting.'); return res.redirect('/corrections'); }
+  tx(() => {
+    run('UPDATE attendance_corrections SET status=?,reviewed_by=?,review_remarks=?,reviewed_at=? WHERE id=?', approve ? 'approved' : 'rejected', req.user.id, remarks, T.stamp(), c.id);
+    if (approve) {
+      const cur = get('SELECT * FROM attendance WHERE employee_id=? AND date=?', c.employee_id, c.date);
+      applyManual(req, {
+        employee_id: c.employee_id, date: c.date,
+        check_in: c.check_in || (cur && cur.check_in) || '', check_out: c.check_out || (cur && cur.check_out) || '',
+        status: cur ? cur.status : 'Present', reason: `Approved correction request #${c.id}: ${c.reason}`,
+      });
+    }
+  });
+  const emp = get('SELECT id FROM users WHERE employee_id=?', c.employee_id);
+  notify(emp.id, `Correction ${approve ? 'approved' : 'rejected'}`, `${T.fmtDate(c.date)}${remarks ? ' – ' + remarks : ''}`, '/corrections');
+  audit(req, 'correction_review', 'attendance_correction', c.id, { approve, remarks });
+  res.redirect('/corrections');
+});
+
+// ------------------------------------------------------------ sheet sync (Admin)
+router.post('/attendance/sheet/resync', requireRole('admin'), async (req, res) => {
+  const ym = T.isMonth(req.body.month) ? req.body.month : T.thisMonth();
+  const n = sheets.requeueMonth(ym);
+  flash(req, 'ok', `${n} attendance record(s) for ${T.monthLabel(ym)} queued for the Google Sheet.`);
+  res.redirect('/attendance');
+});
+
+module.exports = router;

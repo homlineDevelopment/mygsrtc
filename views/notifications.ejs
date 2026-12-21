@@ -1,0 +1,18 @@
+<%- include('partials/head') %>
+<div class="row between" style="margin-bottom:1rem">
+  <span class="mute"><%= rows.length %> notification(s)</span>
+  <form method="post" action="/notifications/read-all"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn alt sm" type="submit">Mark all as read</button></form>
+</div>
+<div class="card flat">
+  <% if (!rows.length) { %><div class="empty">You have no notifications.</div><% } %>
+  <div class="tbl-wrap"><table>
+    <% rows.forEach((n) => { %>
+      <tr style="<%= n.is_read ? '' : 'background:#f3f8ff' %>">
+        <td><%= n.is_read ? '' : '●' %></td>
+        <td><a href="/notifications/<%= n.id %>/open"><b><%= n.title %></b></a><br><span class="mute"><%= n.body %></span></td>
+        <td class="mute" style="white-space:nowrap"><%= T.fmtStamp(n.created_at) %></td>
+      </tr>
+    <% }) %>
+  </table></div>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,21 @@
+<%- include('../partials/head') %>
+<div class="row between" style="margin-bottom:1rem">
+  <div class="row"><a class="btn alt sm" href="?month=<%= prev %>">‹ <%= T.monthLabel(prev) %></a><b><%= T.monthLabel(ym) %></b><a class="btn alt sm" href="?month=<%= next %>"><%= T.monthLabel(next) %> ›</a></div>
+  <div class="row"><a class="btn alt sm" href="/corrections">Request correction</a><a class="btn alt sm" href="/reports/register?month=<%= ym %>">My register</a></div>
+</div>
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat ok"><b><%= totals.present %></b><span>Days present</span></div>
+  <div class="stat warn"><b><%= totals.LT %></b><span>Late</span></div>
+  <div class="stat info"><b><%= totals.L %></b><span>Leave</span></div>
+  <div class="stat err"><b><%= totals.A %></b><span>Absent</span></div>
+</div>
+<div class="card flat"><div class="tbl-wrap"><table>
+  <tr><th>Date</th><th>Status</th><th>Check-ins / outs</th><th>Total hours</th><th>Note</th></tr>
+  <% rows.forEach((r) => { if (r.code === '-') return; %>
+    <tr><td><%= T.fmtDate(r.date) %> <small><%= T.DAY_NAMES[T.dow(r.date)] %></small></td>
+      <td><span class="code c-<%= r.code %>"><%= r.code %></span> <small><%= CODES[r.code] %></small></td>
+      <td><%= punchText(r.punches) %></td><td><b><%= r.att && r.att.total_minutes ? T.fmtDur(r.att.total_minutes) : '' %></b></td>
+      <td><small class="mute"><%= r.att && r.att.remarks ? r.att.remarks : '' %><%= r.att && r.att.early ? ' Early departure.' : '' %></small></td></tr>
+  <% }) %>
+</table></div></div>
+<%- include('../partials/foot') %>

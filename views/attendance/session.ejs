@@ -1,0 +1,30 @@
+<%- include('../partials/head') %>
+<% if (!session) { %>
+  <div class="card" style="max-width:640px">
+    <h2>Start an attendance session</h2>
+    <p>Choose the kind of session, then display the QR code on an office computer, tablet or screen. Staff sign in on their phone and scan it with the normal camera app. The QR changes every <%= refresh %> seconds, so screenshots stop working.</p>
+    <form method="post" action="/attendance/session/start" class="row">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn ok" name="kind" value="both" type="submit">Start check-in &amp; check-out</button>
+      <button class="btn alt" name="kind" value="in" type="submit">Check-in only</button>
+      <button class="btn alt" name="kind" value="out" type="submit">Check-out only</button>
+    </form>
+    <p class="mute mt">Office hours: <%= org.office_start %> – <%= org.office_end %> · Grace: <%= org.grace_minutes %> min. Change these in Settings.</p>
+  </div>
+<% } else { %>
+  <div class="stage" id="qrStage">
+    <h2>Scan to <%= session.kind === 'in' ? 'CHECK IN' : session.kind === 'out' ? 'CHECK OUT' : 'CHECK IN / OUT' %></h2>
+    <div class="mute"><%= org.org_name %> · <%= T.fmtDate(session.date) %></div>
+    <img id="qrImg" data-refresh="<%= refresh %>" alt="Attendance QR code" width="460" height="460">
+    <div class="bar"><i id="qrBar"></i></div>
+    <div>New code in <b id="qrTimer">–</b> s · <b id="qrCount">0</b> checked in today</div>
+    <div class="mute" style="margin-top:.4rem">Open phone camera → scan → sign in if asked. Phones must reach <b id="qrHost"></b></div>
+    <div class="notice" id="qrNote" hidden style="margin-top:.8rem">This page was opened as "localhost", so no LAN address could be found. Set PUBLIC_BASE_URL in .env to this PC's address (for example http://192.168.1.20:3000).</div>
+  </div>
+  <div class="row mt" style="justify-content:center">
+    <button class="btn alt" id="fsBtn" type="button">Full screen</button>
+    <% [['both','Check in & out'],['in','Check-in only'],['out','Check-out only']].filter((k) => k[0] !== session.kind).forEach((k) => { %><form method="post" action="/attendance/session/start"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="kind" value="<%= k[0] %>"><button class="btn alt" type="submit">Switch to <%= k[1].toLowerCase() %></button></form><% }) %>
+    <form method="post" action="/attendance/session/stop"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn danger" type="submit">Stop session</button></form>
+  </div>
+<% } %>
+<%- include('../partials/foot', { scripts: session ? ['qr-display.js'] : [] }) %>

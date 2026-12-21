@@ -1,0 +1,85 @@
+<%- include('partials/head') %>
+<% if (user.role === 'staff') { %>
+  <div class="card">
+    <div class="row between">
+      <div>
+        <h2>Hello, <%= user.name.split(' ')[0] %></h2>
+        <% if (todayAtt && todayAtt.check_in) { %>
+          <span class="badge <%= todayAtt.late ? 'b-warn' : 'b-ok' %>"><%= todayAtt.late ? 'Late arrival' : 'Present' %></span>
+          In: <b><%= T.fmtTime(todayAtt.check_in) %></b>
+          · Out: <b><%= todayAtt.check_out ? T.fmtTime(todayAtt.check_out) : 'not yet' %></b>
+        <% } else { %>
+          <span class="badge b-err">Not checked in today</span>
+          <a class="btn amber sm" href="/scan">📷 Scan QR now</a>
+        <% } %>
+      </div>
+      <a class="btn alt" href="/idcard">My ID card</a>
+    </div>
+  </div>
+  <div class="grid g4">
+    <div class="stat ok"><b><%= monthTotals.present %></b><span>Days present this month</span></div>
+    <div class="stat warn"><b><%= monthTotals.LT %></b><span>Late arrivals</span></div>
+    <div class="stat info"><b><%= monthTotals.L %></b><span>Leave days</span></div>
+    <div class="stat err"><b><%= monthTotals.A %></b><span>Absent days</span></div>
+  </div>
+  <div class="grid g-main mt">
+    <div>
+      <div class="card flat">
+        <div class="row between" style="padding:1rem 1rem 0"><h2>Leave balance <%= T.thisYear() %></h2><a class="btn sm" href="/leave/apply">Apply for leave</a></div>
+        <div class="tbl-wrap"><table>
+          <tr><th>Type</th><th class="num">Entitled</th><th class="num">Used</th><th class="num">Pending</th><th class="num">Remaining</th></tr>
+          <% balances.forEach((b) => { %><tr><td><%= b.name %></td>
+            <% if (b.unlimited) { %><td class="num" colspan="4">Unpaid – no limit</td><% } else { %>
+            <td class="num"><%= b.entitled + b.carried %></td><td class="num"><%= b.used %></td><td class="num"><%= b.pending %></td><td class="num"><b><%= b.remaining %></b></td><% } %></tr><% }) %>
+        </table></div>
+      </div>
+      <div class="card flat">
+        <div class="row between" style="padding:1rem 1rem 0"><h2>Recent applications</h2><a href="/leave">All</a></div>
+        <% if (!myLeaves.length) { %><div class="empty">No leave applications yet.</div><% } else { %>
+        <div class="tbl-wrap"><table>
+          <% myLeaves.forEach((l) => { %><tr><td><a href="/leave/<%= l.id %>"><%= l.type_name %></a></td><td><%= T.fmtDate(l.from_date) %><%= l.from_date !== l.to_date ? ' – ' + T.fmtDate(l.to_date) : '' %></td><td><%= l.days %> d</td><td><span class="badge <%= badge(l.status) %>"><%= statusText(l.status) %></span></td></tr><% }) %>
+        </table></div><% } %>
+      </div>
+    </div>
+    <div><%- include('partials/side-cards') %></div>
+  </div>
+<% } else { %>
+  <% if (isOffDay) { %><div class="notice">Today is a holiday or weekly off, so attendance is not expected.</div><% } %>
+  <div class="grid g4">
+    <div class="stat info"><b><%= counts.total %></b><span>Staff tracked</span></div>
+    <div class="stat ok"><b><%= counts.present %></b><span>Present today</span></div>
+    <div class="stat err"><b><%= counts.absent %></b><span>Absent</span></div>
+    <div class="stat info"><b><%= counts.onLeave %></b><span>On leave</span></div>
+    <div class="stat warn"><b><%= counts.late %></b><span>Late arrivals</span></div>
+    <div class="stat warn"><b><%= counts.notOut %></b><span>Not checked out</span></div>
+    <div class="stat"><b><%= pendingLeaves %></b><span>Leave requests open</span></div>
+    <% if (user.role === 'admin') { %><div class="stat"><b><%= staffCount %></b><span>Active accounts</span></div><% } %>
+  </div>
+  <div class="grid g-main mt">
+    <div>
+      <% if (user.role === 'admin') { %>
+      <div class="card row between">
+        <div><h2 class="mb0">Attendance QR</h2><span class="mute"><%= session ? 'A ' + (session.kind === 'in' ? 'check-in' : 'check-out') + ' session is running.' : 'No session is running.' %></span></div>
+        <a class="btn amber" href="/attendance/session"><%= session ? 'Open QR screen' : 'Start attendance' %></a>
+      </div>
+      <% } %>
+      <% if (typeof awaiting !== 'undefined') { %>
+      <div class="card flat">
+        <div class="row between" style="padding:1rem 1rem 0"><h2>Leave awaiting action</h2><a href="/leave/approvals">Open approvals</a></div>
+        <% if (!awaiting.length) { %><div class="empty">Nothing pending.</div><% } else { %><div class="tbl-wrap"><table>
+          <% awaiting.forEach((l) => { %><tr><td><a href="/leave/<%= l.id %>"><%= l.name %></a></td><td><%= l.type_name %></td><td><%= T.fmtDate(l.from_date) %><%= l.from_date !== l.to_date ? ' – ' + T.fmtDate(l.to_date) : '' %></td><td><span class="badge <%= badge(l.status) %>"><%= statusText(l.status) %></span></td></tr><% }) %>
+        </table></div><% } %>
+      </div>
+      <% } %>
+      <div class="card flat">
+        <div class="row between" style="padding:1rem 1rem 0"><h2>Latest activity today</h2><a href="/attendance">Full attendance</a></div>
+        <% if (!recent.length) { %><div class="empty">No attendance recorded yet today.</div><% } else { %><div class="tbl-wrap"><table>
+          <tr><th>Staff</th><th>In</th><th>Out</th><th>Status</th></tr>
+          <% recent.forEach((a) => { %><tr><td><%= a.name %> <small><%= a.emp_code %></small></td><td><%= T.fmtTime(a.check_in) %></td><td><%= T.fmtTime(a.check_out) %></td><td><% if (a.late) { %><span class="badge b-warn">Late</span><% } else { %><span class="badge b-ok"><%= a.status %></span><% } %></td></tr><% }) %>
+        </table></div><% } %>
+      </div>
+    </div>
+    <div><%- include('partials/side-cards') %></div>
+  </div>
+<% } %>
+<%- include('partials/foot') %>

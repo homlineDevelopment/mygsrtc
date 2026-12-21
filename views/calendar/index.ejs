@@ -1,0 +1,38 @@
+<%- include('../partials/head') %>
+<form class="filters" method="get" action="/calendar">
+  <input type="hidden" name="date" value="<%= date %>">
+  <div><label>View</label><select name="view" data-autosubmit><% ['month','week','day'].forEach((v) => { %><option value="<%= v %>" <%= view === v ? 'selected' : '' %>><%= v[0].toUpperCase() + v.slice(1) %></option><% }) %></select></div>
+  <div><label>Department</label><select name="dept" data-autosubmit><option value="">All</option><% departments.forEach((d) => { %><option value="<%= d.id %>" <%= String(dept) === String(d.id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+  <div class="row grow" style="justify-content:center">
+    <a class="btn alt sm" href="?view=<%= view %>&dept=<%= dept || '' %>&date=<%= prev %>">‹</a>
+    <b style="min-width:180px;text-align:center"><%= label %></b>
+    <a class="btn alt sm" href="?view=<%= view %>&dept=<%= dept || '' %>&date=<%= next %>">›</a>
+    <a class="btn alt sm" href="?view=<%= view %>&dept=<%= dept || '' %>">Today</a>
+  </div>
+  <% if (user.role === 'admin') { %><a class="btn amber" href="/calendar/new?date=<%= date %>">+ Add</a><% } %>
+</form>
+<div class="legend">
+  <% [['holiday','Holiday'],['meeting','Meeting'],['event','Event'],['training','Training'],['deadline','Deadline'],['leave','Staff on leave'],['birthday','Birthday'],['anniversary','Work anniversary']].forEach(([k, l]) => { %><span><span class="dotk k-<%= k %>"></span><%= l %></span><% }) %>
+</div>
+<div class="grid g-main">
+<div>
+  <div class="cal <%= view %>">
+    <% if (view !== 'day') { T.DAY_NAMES.forEach((n) => { %><div class="h"><%= n %></div><% }) } %>
+    <% days.forEach((d) => { const items = byDate[d] || []; %>
+      <div class="d <%= view === 'month' && d.slice(0,7) !== month ? 'out' : '' %> <%= d === T.today() ? 'today' : '' %>" style="<%= view === 'day' ? 'grid-column:1/-1' : '' %>">
+        <span class="n"><%= view === 'month' ? Number(d.slice(8)) : T.DAY_NAMES[T.dow(d)] + ' ' + T.fmtDate(d) %></span>
+        <% items.slice(0, view === 'month' ? 4 : 50).forEach((i) => { %>
+          <% if (i.id && user.role === 'admin') { %><a class="ev k-<%= i.kind %>" href="/calendar/<%= i.id %>/edit" title="<%= i.title %>"><%= i.title %></a><% } else { %><span class="ev k-<%= i.kind %>" title="<%= i.title %><%= i.desc ? ' – ' + i.desc : '' %>"><%= i.title %></span><% } %>
+        <% }) %>
+        <% if (view === 'month' && items.length > 4) { %><a href="?view=day&date=<%= d %>&dept=<%= dept || '' %>">+<%= items.length - 4 %> more</a><% } %>
+      </div>
+    <% }) %>
+  </div>
+</div>
+<div class="card">
+  <h2>Upcoming (45 days)</h2>
+  <% if (!upcoming.length) { %><span class="mute">Nothing scheduled.</span><% } %>
+  <% upcoming.forEach((i) => { %><div style="margin-bottom:.5rem"><span class="dotk k-<%= i.kind %>"></span><b><%= i.title %></b><br><small><%= T.fmtDate(i.date) %> · <%= TYPES[i.kind] %></small></div><% }) %>
+</div>
+</div>
+<%- include('../partials/foot') %>

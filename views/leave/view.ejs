@@ -1,0 +1,67 @@
+<%- include('../partials/head') %>
+<div class="grid g-main">
+<div>
+  <div class="card">
+    <div class="row between"><h2 class="mb0"><%= app.type_name %> · <%= app.days %> day(s)</h2><span class="badge <%= badge(app.status) %>"><%= statusText(app.status) %></span></div>
+    <dl class="kv mt">
+      <dt>Employee</dt><dd><%= app.name %> <small>(<%= app.emp_code %>)</small> · <%= app.designation || '' %> · <%= app.department || '' %></dd>
+      <dt>Dates</dt><dd><%= T.fmtDate(app.from_date) %><%= app.from_date !== app.to_date ? ' – ' + T.fmtDate(app.to_date) : '' %><%= app.half_day ? ' (' + app.half_day + ' half)' : '' %></dd>
+      <dt>Applied on</dt><dd><%= T.fmtStamp(app.created_at) %></dd>
+      <dt>Reason</dt><dd style="white-space:pre-wrap"><%= app.reason %></dd>
+      <% if (app.attachment) { %><dt>Document</dt><dd><a href="/files/<%= app.attachment %>" target="_blank" rel="noopener"><%= app.attachment_name || 'Attachment' %></a></dd><% } %>
+    </dl>
+  </div>
+
+  <% if (canAct) { %>
+  <div class="card">
+    <h2>Your decision</h2>
+    <form method="post" action="/leave/<%= app.id %>/action">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label>Remarks</label><textarea name="remarks" placeholder="Required to reject or ask for clarification"></textarea></div>
+      <div class="row">
+        <button class="btn ok" name="action" value="approve" type="submit"><%= (org.approval_mode === 'two_level' && app.status === 'pending' && user.role === 'asst_director') ? 'Approve & send to Director' : 'Approve' %></button>
+        <button class="btn alt" name="action" value="clarify" type="submit">Ask clarification</button>
+        <button class="btn danger" name="action" value="reject" type="submit">Reject</button>
+      </div>
+    </form>
+  </div>
+  <% } %>
+
+  <% if (isOwner && app.status === 'clarification') { %>
+  <div class="card">
+    <h2>Answer the clarification</h2>
+    <form method="post" action="/leave/<%= app.id %>/respond">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><textarea name="message" required></textarea></div>
+      <button class="btn" type="submit">Send response</button>
+    </form>
+  </div>
+  <% } %>
+
+  <% if (canCancel) { %>
+  <form method="post" action="/leave/<%= app.id %>/cancel" data-confirm="Cancel this leave application?<%= app.status === 'approved' ? ' Your balance will be restored.' : '' %>">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% if (!isOwner) { %><div class="field"><label>Reason for cancelling</label><input name="remarks"></div><% } %>
+    <button class="btn danger" type="submit">Cancel application</button>
+  </form>
+  <% } %>
+</div>
+<div>
+  <div class="card">
+    <h2>History</h2>
+    <ul class="timeline">
+      <% history.forEach((h) => { %><li><b><%= h.action.replace('_', ' ') %></b> <small>by <%= h.name || 'system' %> · <%= T.fmtStamp(h.created_at) %></small><% if (h.remarks) { %><div class="mute"><%= h.remarks %></div><% } %></li><% }) %>
+    </ul>
+  </div>
+  <% if (!isOwner) { %>
+  <div class="card">
+    <h2>Balance <%= app.from_date.slice(0, 4) %></h2>
+    <table><% bal.forEach((b) => { %><tr><td><%= b.code %></td><td class="num"><%= b.unlimited ? '–' : b.remaining + ' left' %></td></tr><% }) %></table>
+    <h3 class="mt">Previous leave</h3>
+    <% if (!past.length) { %><span class="mute">None</span><% } %>
+    <% past.forEach((p) => { %><div><small><%= T.fmtDate(p.from_date) %> · <%= p.type_code %> · <%= p.days %> d · <%= p.status %></small></div><% }) %>
+  </div>
+  <% } %>
+</div>
+</div>
+<%- include('../partials/foot') %>

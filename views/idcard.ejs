@@ -1,0 +1,17 @@
+<%- include('partials/head') %>
+<div class="idc">
+  <div class="hd"><span class="logo">GS</span><span><b><%= org.org_name %></b><small>STAFF IDENTITY CARD</small></span></div>
+  <% if (e.photo) { %><img class="ph" src="/files/<%= e.photo %>" alt="Photo"><% } else { %><div class="ph" style="display:grid;place-items:center;font-size:3rem;color:#9fb0c3"><%= e.name.trim()[0].toUpperCase() %></div><% } %>
+  <div class="nm"><%= e.name %></div>
+  <div><%= e.designation || '' %></div>
+  <div class="mute"><%= e.department || '' %></div>
+  <div style="margin-top:.4rem"><b>ID: <%= e.emp_code %></b></div>
+  <div class="mute">Joined: <%= T.fmtDate(e.doj) %></div>
+  <img class="qrimg" src="<%= qr %>" alt="Staff identification QR">
+  <div class="st <%= e.status === 'active' ? '' : 'off' %>"><%= e.status.toUpperCase() %></div>
+</div>
+<div class="row" style="justify-content:center;margin-top:1rem">
+  <a class="btn" href="/idcard-pdf/<%= e.id %>">Download PDF</a>
+</div>
+<p class="center mute" style="max-width:420px;margin:1rem auto 0">This card's QR only identifies the employee. It cannot be used to mark attendance.</p>
+<%- include('partials/foot') %>

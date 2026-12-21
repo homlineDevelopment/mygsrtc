@@ -1,0 +1,103 @@
+<%- include('../partials/head') %>
+<% const isSelf = user.employee_id === emp.id; %>
+<div class="card">
+  <div class="profile-head">
+    <% if (emp.photo) { %><img src="/files/<%= emp.photo %>" alt=""><% } else { %><span class="ph"><%= emp.name.trim()[0].toUpperCase() %></span><% } %>
+    <div class="grow">
+      <h2 class="mb0"><%= emp.name %></h2>
+      <div class="mute"><%= emp.designation || '' %><%= emp.department ? ' · ' + emp.department : '' %></div>
+      <div><b><%= emp.emp_code %></b> · <%= roleLabel[emp.role] %> · <span class="badge <%= badge(emp.status) %>"><%= emp.status %></span></div>
+    </div>
+    <div class="row">
+      <a class="btn alt" href="/idcard/<%= emp.id %>">ID card</a>
+      <% if (user.role === 'admin') { %><a class="btn" href="/staff/<%= emp.id %>/edit">Edit</a><% } %>
+    </div>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h2>Details</h2>
+    <dl class="kv">
+      <dt>Email</dt><dd><%= emp.email || '–' %></dd>
+      <dt>Mobile</dt><dd><%= emp.mobile || '–' %></dd>
+      <dt>Employment type</dt><dd><%= emp.employment_type %></dd>
+      <dt>Date of joining</dt><dd><%= T.fmtDate(emp.doj) || '–' %></dd>
+      <% if (isSelfOrAdmin) { %>
+      <dt>Date of birth</dt><dd><%= T.fmtDate(emp.dob) || '–' %></dd>
+      <dt>Emergency contact</dt><dd><%= emp.emergency_contact || '–' %></dd>
+      <dt>Address</dt><dd><%= emp.address || '–' %></dd>
+      <% } %>
+      <dt>Reporting officer</dt><dd><%= emp.reporting_name || '–' %></dd>
+      <dt>Last login</dt><dd><%= T.fmtStamp(emp.last_login) || 'Never' %></dd>
+    </dl>
+    <% if (isSelf && user.role !== 'admin') { %>
+    <h3 class="mt">Update my contact details</h3>
+    <form method="post" action="/staff/<%= emp.id %>" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label>Mobile</label><input name="mobile" value="<%= emp.mobile || '' %>"></div>
+      <div class="field"><label>Emergency contact</label><input name="emergency_contact" value="<%= emp.emergency_contact || '' %>"></div>
+      <div class="field"><label>Address</label><textarea name="address"><%= emp.address || '' %></textarea></div>
+      <div class="field"><label>Photo</label><input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></div>
+      <button class="btn" type="submit">Save</button>
+    </form>
+    <% } %>
+  </div>
+
+  <div class="card">
+    <h2>Leave balance <%= T.thisYear() %></h2>
+    <table>
+      <tr><th>Type</th><th class="num">Entitled</th><th class="num">Used</th><th class="num">Pending</th><th class="num">Left</th></tr>
+      <% balances.forEach((b) => { %><tr><td><%= b.name %></td>
+        <% if (b.unlimited) { %><td colspan="4" class="num">Unpaid</td><% } else { %><td class="num"><%= b.entitled + b.carried %></td><td class="num"><%= b.used %></td><td class="num"><%= b.pending %></td><td class="num"><b><%= b.remaining %></b></td><% } %></tr><% }) %>
+    </table>
+    <% if (user.role === 'admin') { %>
+    <h3 class="mt">Account</h3>
+    <div class="row">
+      <form method="post" action="/staff/<%= emp.id %>/reset" data-confirm="Generate a new temporary password for <%= emp.name %>?"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn alt sm" type="submit">Reset password</button></form>
+      <% if (!isSelf) { %>
+        <% ['active','inactive','suspended'].filter((s) => s !== emp.status).forEach((s) => { %>
+          <form method="post" action="/staff/<%= emp.id %>/status" data-confirm="Mark this account <%= s %>?"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="status" value="<%= s %>"><button class="btn sm <%= s === 'active' ? 'ok' : 'danger' %>" type="submit"><%= s === 'active' ? 'Reactivate' : s === 'inactive' ? 'Deactivate' : 'Suspend' %></button></form>
+        <% }) %>
+      <% } %>
+    </div>
+    <% } %>
+  </div>
+</div>
+
+<div class="card flat">
+  <div class="row between" style="padding:1rem 1rem 0">
+    <h2>Attendance – <%= T.monthLabel(ym) %></h2>
+    <div class="row"><a class="btn alt sm" href="?month=<%= T.addMonths(ym, -1) %>">‹ Prev</a><a class="btn alt sm" href="?month=<%= T.addMonths(ym, 1) %>">Next ›</a></div>
+  </div>
+  <div style="padding:0 1rem" class="legend">Present <b><%= totals.present %></b> · Late <b><%= totals.LT %></b> · Half day <b><%= totals.HD %></b> · Leave <b><%= totals.L %></b> · Absent <b><%= totals.A %></b></div>
+  <div class="tbl-wrap"><table>
+    <tr><th>Date</th><th>Status</th><th>Check-ins / outs</th><th>Total hours</th></tr>
+    <% attRows.forEach((r) => { %><tr><td><%= T.fmtDate(r.date) %> <small><%= T.DAY_NAMES[T.dow(r.date)] %></small></td><td><span class="code c-<%= r.code %>"><%= r.code %></span> <small><%= CODES[r.code] %></small></td><td><%= punchText(r.punches) %></td><td><b><%= r.att && r.att.total_minutes ? T.fmtDur(r.att.total_minutes) : '' %></b></td></tr><% }) %>
+  </table></div>
+</div>
+
+<div class="card flat">
+  <h2 style="padding:1rem 1rem 0">Leave history</h2>
+  <% if (!leaves.length) { %><div class="empty">No leave applications.</div><% } else { %><div class="tbl-wrap"><table>
+    <tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th></tr>
+    <% leaves.forEach((l) => { %><tr><td><a href="/leave/<%= l.id %>"><%= l.type_name %></a></td><td><%= T.fmtDate(l.from_date) %><%= l.from_date !== l.to_date ? ' – ' + T.fmtDate(l.to_date) : '' %></td><td><%= l.days %></td><td><span class="badge <%= badge(l.status) %>"><%= statusText(l.status) %></span></td></tr><% }) %>
+  </table></div><% } %>
+</div>
+
+<% if (isSelfOrAdmin) { %>
+<div class="card">
+  <h2>Documents</h2>
+  <% if (!docs.length) { %><p class="mute">No documents on file.</p><% } %>
+  <% docs.forEach((d) => { %><div><a href="/files/<%= d.file %>" target="_blank" rel="noopener"><%= d.title %></a> <small>· <%= T.fmtDate(d.created_at.slice(0,10)) %></small></div><% }) %>
+  <% if (user.role === 'admin') { %>
+  <form method="post" action="/staff/<%= emp.id %>/docs" enctype="multipart/form-data" class="filters mt">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="grow"><label>Title</label><input name="title" placeholder="e.g. Appointment letter"></div>
+    <div><label>File (PDF / image / Word, ≤ 8 MB)</label><input type="file" name="file" required></div>
+    <button class="btn" type="submit">Upload</button>
+  </form>
+  <% } %>
+</div>
+<% } %>
+<%- include('../partials/foot') %>

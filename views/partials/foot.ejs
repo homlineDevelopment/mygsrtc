@@ -1,0 +1,12 @@
+<% if (user) { %>
+    </main>
+    <footer class="foot">© <%= T.today().slice(0, 4) %> <%= org.org_name %> · <%= org.tagline %></footer>
+  </div>
+</div>
+<% } else { %>
+</main>
+<% } %>
+<script src="/static/js/app.js"></script>
+<% if (typeof scripts !== 'undefined') { scripts.forEach((s) => { %><script src="/static/js/<%= s %>"></script><% }) } %>
+</body>
+</html>

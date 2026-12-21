@@ -1,0 +1,32 @@
+<%- include('../partials/head') %>
+<div class="tabs">
+  <% [['pending','Open'],['approved','Approved'],['rejected','Rejected'],['cancelled','Cancelled'],['all','All']].forEach(([k, l]) => { %>
+    <a class="<%= tab === k ? 'on' : '' %>" href="/leave/approvals?tab=<%= k %>"><%= l %><% if (k === 'pending') { %> (<%= (counts.pending || 0) + (counts.ad_approved || 0) + (counts.clarification || 0) %>)<% } %></a>
+  <% }) %>
+</div>
+<p class="mute">Workflow: <b><%= org.approval_mode === 'two_level' ? 'Assistant Director reviews, then Director gives final approval' : 'Either the Assistant Director or the Director can approve' %></b> (change in Settings).</p>
+<% if (!rows.length) { %><div class="card empty">No applications here.</div><% } %>
+<% rows.forEach((a) => { %>
+  <div class="card">
+    <div class="row between">
+      <div><b><a href="/leave/<%= a.id %>"><%= a.name %></a></b> <small><%= a.emp_code %> · <%= a.designation || '' %> · <%= a.department || '' %></small></div>
+      <span class="badge <%= badge(a.status) %>"><%= statusText(a.status) %></span>
+    </div>
+    <div class="grid g3 mt">
+      <div><small>Leave</small><br><b><%= a.type_name %></b><%= a.half_day ? ' (half day)' : '' %></div>
+      <div><small>Dates</small><br><b><%= T.fmtDate(a.from_date) %><%= a.from_date !== a.to_date ? ' – ' + T.fmtDate(a.to_date) : '' %></b> · <%= a.days %> day(s)</div>
+      <div><small>Balance (<%= a.type_code %>)</small><br><% if (a.balance && !a.balance.unlimited) { %><b><%= a.balance.remaining %></b> left <small>(<%= a.balance.used %> used, <%= a.balance.pending %> pending)</small><% } else { %>–<% } %></div>
+    </div>
+    <p style="white-space:pre-wrap"><small>Reason</small><br><%= a.reason %></p>
+    <% if (a.canAct) { %>
+      <form method="post" action="/leave/<%= a.id %>/action" class="row">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="back" value="list">
+        <input class="grow" name="remarks" placeholder="Remarks (required to reject or ask for clarification)">
+        <button class="btn ok sm" name="action" value="approve" type="submit">Approve</button>
+        <button class="btn alt sm" name="action" value="clarify" type="submit">Ask clarification</button>
+        <button class="btn danger sm" name="action" value="reject" type="submit">Reject</button>
+      </form>
+    <% } %>
+  </div>
+<% }) %>
+<%- include('../partials/foot') %>

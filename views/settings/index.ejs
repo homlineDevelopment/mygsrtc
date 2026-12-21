@@ -1,0 +1,97 @@
+<%- include('../partials/head') %>
+<% const days = String(s.working_days).split(','); %>
+<div class="tabs"><a href="#general">General</a><a href="#permissions">Permissions</a><a href="#sheet">Google Sheet</a><a href="#leave">Leave types</a><a href="#departments">Departments</a><a href="#designations">Designations</a></div>
+
+<form class="card" id="general" method="post" action="/settings/general">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <h2>Organisation &amp; attendance rules</h2>
+  <div class="form-grid">
+    <div class="field"><label>Organisation name</label><input name="org_name" value="<%= s.org_name %>" required></div>
+    <div class="field"><label>Tagline</label><input name="tagline" value="<%= s.tagline %>"></div>
+    <div class="field"><label>Office start</label><input type="time" name="office_start" value="<%= s.office_start %>" required></div>
+    <div class="field"><label>Office end</label><input type="time" name="office_end" value="<%= s.office_end %>" required></div>
+    <div class="field"><label>Grace period (minutes)</label><input type="number" name="grace_minutes" min="0" max="180" value="<%= s.grace_minutes %>"><div class="hint">Check-in after start + grace is "Late Arrival".</div></div>
+    <div class="field"><label>Half-day if worked less than (hours)</label><input type="number" step="0.5" name="half_day_hours" min="1" max="12" value="<%= s.half_day_hours %>"></div>
+    <div class="field full"><label>Working days</label><div class="row">
+      <% [[1,'Mon'],[2,'Tue'],[3,'Wed'],[4,'Thu'],[5,'Fri'],[6,'Sat'],[0,'Sun']].forEach(([n, l]) => { %><label class="inline-check"><input type="checkbox" name="working_days" value="<%= n %>" <%= days.includes(String(n)) ? 'checked' : '' %>> <%= l %></label><% }) %></div></div>
+    <div class="field"><label>QR refresh (seconds, 30–60)</label><input type="number" name="qr_refresh_seconds" min="30" max="60" value="<%= s.qr_refresh_seconds %>"></div>
+    <div class="field"><label>Leave approval workflow</label><select name="approval_mode">
+      <option value="two_level" <%= s.approval_mode === 'two_level' ? 'selected' : '' %>>Assistant Director reviews → Director approves (recommended)</option>
+      <option value="either" <%= s.approval_mode === 'either' ? 'selected' : '' %>>Either Assistant Director or Director can approve</option></select></div>
+    <div class="field full"><label>Office network check (optional)</label><input name="allowed_ip_prefixes" value="<%= s.allowed_ip_prefixes %>" placeholder="e.g. 192.168.1. , 10.0.0."><div class="hint">Comma-separated address prefixes. When set, attendance can only be marked from those networks. Leave empty to allow any. Approved off-site duty is recorded by Administration as a manual entry.</div></div>
+  </div>
+  <button class="btn" type="submit">Save settings</button>
+</form>
+
+<form class="card" id="permissions" method="post" action="/settings/permissions">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <h2>Role permissions</h2>
+  <p class="mute">Administration always has full access. Staff exports apply to their own records only.</p>
+  <table>
+    <tr><th>Permission</th><th class="center">Director</th><th class="center">Assistant Director</th><th class="center">Staff</th></tr>
+    <% PERMS.forEach(([perm, label]) => { %><tr><td><%= label %></td>
+      <% ['director','asst_director','staff'].forEach((role) => { const p = perms.find((x) => x.role === role && x.perm === perm); %>
+        <td class="center"><input type="checkbox" name="<%= role %>__<%= perm %>" <%= p && p.allowed ? 'checked' : '' %>></td><% }) %></tr><% }) %>
+  </table>
+  <button class="btn mt" type="submit">Save permissions</button>
+</form>
+
+<div class="card" id="sheet">
+  <h2>Google Sheet (attendance)</h2>
+  <p>Status: <% if (!sync.configured) { %><span class="badge b-warn">Not connected</span><% } else { %><span class="badge b-ok">Connected</span> <%= sync.pending %> waiting<% } %> <% if (sync.lastError) { %><br><small class="mute">Last error: <%= sync.lastError %></small><% } %></p>
+  <p class="mute">Follow the steps at the top of <code>google-apps-script/Code.gs</code>, deploy it, then paste the Web app URL and your secret here.</p>
+  <form method="post" action="/settings/sheet">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-grid">
+      <div class="field"><label>Web app URL</label><input name="sheets_webhook_url" value="<%= s.sheets_webhook_url %>" placeholder="https://script.google.com/macros/s/…/exec"></div>
+      <div class="field"><label>Secret</label><input type="password" name="sheets_secret" placeholder="<%= s.sheets_secret ? '(saved – leave blank to keep)' : 'same text as SECRET in the script' %>" autocomplete="off"></div>
+    </div>
+    <div class="row"><button class="btn" type="submit">Save</button></div>
+  </form>
+  <div class="row mt">
+    <form method="post" action="/settings/sheet/test"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn alt" type="submit">Test connection</button></form>
+    <form method="post" action="/settings/sheet/flush"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn alt" type="submit">Send waiting records now</button></form>
+  </div>
+</div>
+
+<div class="card" id="leave">
+  <h2>Leave types &amp; entitlements</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Leave type</th><th>Annual days</th><th>Half day</th><th>Carry fwd</th><th>Max carry</th><th>Unpaid</th><th>Active</th><th></th></tr>
+    <% leaveTypes.forEach((t) => { const f = 'lt' + t.id; %>
+      <tr>
+        <td><b><%= t.name %></b> <small><%= t.code %></small></td>
+        <td><input form="<%= f %>" type="number" step="0.5" min="0" name="annual_entitlement" value="<%= t.annual_entitlement %>" style="width:80px"></td>
+        <td><input form="<%= f %>" type="checkbox" name="half_day_allowed" <%= t.half_day_allowed ? 'checked' : '' %>></td>
+        <td><input form="<%= f %>" type="checkbox" name="carry_forward" <%= t.carry_forward ? 'checked' : '' %>></td>
+        <td><input form="<%= f %>" type="number" step="0.5" min="0" name="max_carry" value="<%= t.max_carry %>" style="width:70px"></td>
+        <td><input form="<%= f %>" type="checkbox" name="unlimited" <%= t.unlimited ? 'checked' : '' %>></td>
+        <td><input form="<%= f %>" type="checkbox" name="active" <%= t.active ? 'checked' : '' %>></td>
+        <td><form id="<%= f %>" method="post" action="/settings/leave-types/<%= t.id %>"><input type="hidden" name="_csrf" value="<%= csrf %>"></form>
+          <label class="inline-check"><input form="<%= f %>" type="checkbox" name="apply_now"> apply to this year</label><button form="<%= f %>" class="btn sm" type="submit">Save</button></td>
+      </tr>
+    <% }) %>
+  </table></div>
+  <h3 class="mt">Add leave type</h3>
+  <form method="post" action="/settings/leave-types" class="filters">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="grow"><label>Name</label><input name="name" required></div>
+    <div><label>Code</label><input name="code" required maxlength="6" style="width:90px"></div>
+    <div><label>Annual days</label><input type="number" step="0.5" min="0" name="annual_entitlement" value="0" style="width:100px"></div>
+    <label class="inline-check"><input type="checkbox" name="half_day_allowed" checked> Half day</label>
+    <label class="inline-check"><input type="checkbox" name="carry_forward"> Carry fwd</label>
+    <button class="btn" type="submit">Add</button>
+  </form>
+</div>
+
+<div class="grid g2">
+<% [['departments', 'Departments', departments], ['designations', 'Designations', designations]].forEach(([key, label, list]) => { %>
+  <div class="card" id="<%= key %>">
+    <h2><%= label %></h2>
+    <table><% list.forEach((d) => { %><tr><td><%= d.name %></td><td class="num"><small><%= d.n %> staff</small></td>
+      <td class="num"><form method="post" action="/settings/<%= key %>/<%= d.id %>/delete" data-confirm="Delete <%= d.name %>?"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn danger sm" type="submit" <%= d.n ? 'disabled' : '' %>>Delete</button></form></td></tr><% }) %></table>
+    <form method="post" action="/settings/<%= key %>" class="row mt"><input type="hidden" name="_csrf" value="<%= csrf %>"><input class="grow" name="name" placeholder="New <%= label.toLowerCase().slice(0, -1) %>" required><button class="btn" type="submit">Add</button></form>
+  </div>
+<% }) %>
+</div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,17 @@
+<div class="card">
+  <h2>Announcements</h2>
+  <% if (!announcements.length) { %><span class="mute">No announcements.</span><% } %>
+  <% announcements.forEach((a) => { %>
+    <div style="margin-bottom:.7rem"><b><%= a.title %></b> <small><%= a.department ? '· ' + a.department : '' %> · <%= T.fmtDate(a.created_at.slice(0,10)) %></small>
+    <div class="mute"><%= a.body.length > 110 ? a.body.slice(0, 110) + '…' : a.body %></div></div>
+  <% }) %>
+  <a href="/announcements">All announcements</a>
+</div>
+<div class="card">
+  <h2>Upcoming</h2>
+  <% if (!upcoming.length) { %><span class="mute">Nothing scheduled.</span><% } %>
+  <% upcoming.forEach((e) => { %>
+    <div style="margin-bottom:.5rem"><span class="dotk k-<%= e.type %>"></span><b><%= e.title %></b><br><small><%= T.fmtDate(e.start_date) %><%= e.end_date && e.end_date !== e.start_date ? ' – ' + T.fmtDate(e.end_date) : '' %></small></div>
+  <% }) %>
+  <a href="/calendar">Open calendar</a>
+</div>

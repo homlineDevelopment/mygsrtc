@@ -1,0 +1,22 @@
+<%- include('../partials/head') %>
+<div class="row between" style="margin-bottom:1rem"><span class="mute">Balances for <%= T.thisYear() %></span><a class="btn amber" href="/leave/apply">+ Apply for leave</a></div>
+<div class="grid g3" style="margin-bottom:1rem">
+  <% balances.forEach((b) => { const total = b.entitled + b.carried; %>
+    <div class="card" style="margin:0">
+      <div class="row between"><b><%= b.name %></b><span class="mute"><%= b.code %></span></div>
+      <% if (b.unlimited) { %><div class="mute">Unpaid leave · used <b><%= b.used %></b> d</div><% } else { %>
+      <div style="font-size:1.8rem;font-weight:800"><%= b.remaining %> <small style="font-size:.9rem">days left</small></div>
+      <div class="meter"><i style="width:<%= total ? Math.min(100, Math.round((b.used / total) * 100)) : 0 %>%"></i></div>
+      <small>Entitled <%= total %> · Used <%= b.used %> · Pending <%= b.pending %></small><% } %>
+    </div>
+  <% }) %>
+</div>
+<div class="card flat"><h2 style="padding:1rem 1rem 0">My applications</h2>
+  <% if (!rows.length) { %><div class="empty">You haven't applied for leave yet.</div><% } else { %><div class="tbl-wrap"><table>
+    <tr><th>#</th><th>Type</th><th>Dates</th><th>Days</th><th>Applied</th><th>Status</th></tr>
+    <% rows.forEach((l) => { %><tr><td><a href="/leave/<%= l.id %>"><%= l.id %></a></td><td><%= l.type_name %></td>
+      <td><%= T.fmtDate(l.from_date) %><%= l.from_date !== l.to_date ? ' – ' + T.fmtDate(l.to_date) : '' %><%= l.half_day ? ' (half day)' : '' %></td><td><%= l.days %></td><td><%= T.fmtDate(l.created_at.slice(0,10)) %></td>
+      <td><span class="badge <%= badge(l.status) %>"><%= statusText(l.status) %></span></td></tr><% }) %>
+  </table></div><% } %>
+</div>
+<%- include('../partials/foot') %>

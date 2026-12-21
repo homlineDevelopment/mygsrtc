@@ -1,0 +1,34 @@
+<%- include('../partials/head') %>
+<div class="grid <%= isAdmin ? '' : 'g-main' %>">
+<div class="card flat">
+  <h2 style="padding:1rem 1rem 0">Correction requests</h2>
+  <% if (!rows.length) { %><div class="empty">No requests.</div><% } else { %><div class="tbl-wrap"><table>
+    <tr><% if (isAdmin) { %><th>Staff</th><% } %><th>Date</th><th>Times asked</th><th>Reason</th><th>Status</th><% if (isAdmin) { %><th>Decision</th><% } %></tr>
+    <% rows.forEach((r) => { %>
+      <tr><% if (isAdmin) { %><td><%= r.name %><br><small><%= r.emp_code %></small></td><% } %>
+        <td><%= T.fmtDate(r.date) %></td><td>In <%= T.fmtTime(r.check_in) || '–' %><br>Out <%= T.fmtTime(r.check_out) || '–' %></td><td><%= r.reason %></td>
+        <td><span class="badge <%= badge(r.status) %>"><%= r.status %></span><% if (r.review_remarks) { %><br><small><%= r.review_remarks %></small><% } %></td>
+        <% if (isAdmin) { %><td><% if (r.status === 'pending') { %>
+          <form method="post" action="/corrections/<%= r.id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>">
+            <input name="remarks" placeholder="Remarks" style="margin-bottom:.3rem">
+            <button class="btn ok sm" name="decision" value="approve" type="submit">Approve</button>
+            <button class="btn danger sm" name="decision" value="reject" type="submit">Reject</button></form><% } %></td><% } %></tr>
+    <% }) %>
+  </table></div><% } %>
+</div>
+<% if (!isAdmin) { %>
+<div class="card">
+  <h2>Request a correction</h2>
+  <p class="mute">Use this if scanning failed or you missed a punch.</p>
+  <form method="post" action="/corrections">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="field"><label>Date</label><input type="date" name="date" max="<%= today %>" required></div>
+    <div class="field"><label>Check-in time</label><input type="time" name="check_in"></div>
+    <div class="field"><label>Check-out time</label><input type="time" name="check_out"></div>
+    <div class="field"><label>Reason</label><textarea name="reason" required></textarea></div>
+    <button class="btn" type="submit">Send request</button>
+  </form>
+</div>
+<% } %>
+</div>
+<%- include('../partials/foot') %>

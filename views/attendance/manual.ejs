@@ -1,0 +1,16 @@
+<%- include('../partials/head') %>
+<% if (error) { %><div class="alert err"><%= error %></div><% } %>
+<form class="card" method="post" action="/attendance/manual" style="max-width:640px">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <p class="mute">Manual changes are recorded in the audit log with your name and reason. They replace the existing times for that date.</p>
+  <div class="form-grid">
+    <div class="field full"><label>Employee</label><select name="employee_id" required><option value="">Choose…</option><% emps.forEach((e) => { %><option value="<%= e.id %>" <%= String(f.employee_id) === String(e.id) ? 'selected' : '' %>><%= e.name %> (<%= e.emp_code %>)</option><% }) %></select></div>
+    <div class="field"><label>Date</label><input type="date" name="date" value="<%= f.date %>" max="<%= T.today() %>" required></div>
+    <div class="field"><label>Status</label><select name="status"><% STATUSES.forEach((s) => { %><option <%= f.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></div>
+    <div class="field"><label>Check-in</label><input type="time" name="check_in" value="<%= f.check_in || '' %>"></div>
+    <div class="field"><label>Check-out</label><input type="time" name="check_out" value="<%= f.check_out || '' %>"></div>
+    <div class="field full"><label>Reason *</label><textarea name="reason" required><%= f.reason || '' %></textarea></div>
+  </div>
+  <button class="btn" type="submit">Save entry</button> <a class="btn alt" href="/attendance">Cancel</a>
+</form>
+<%- include('../partials/foot') %>

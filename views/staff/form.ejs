@@ -1,0 +1,26 @@
+<%- include('../partials/head') %>
+<% if (errors.length) { %><div class="alert err"><% errors.forEach((e) => { %><div><%= e %></div><% }) %></div><% } %>
+<form class="card" method="post" enctype="multipart/form-data" action="<%= isNew ? '/staff' : '/staff/' + emp.id %>">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <div class="form-grid">
+    <div class="field"><label>Full name *</label><input name="name" value="<%= emp.name || '' %>" required></div>
+    <div class="field"><label>Employee ID</label><input value="<%= isNew ? 'Generated automatically' : emp.emp_code %>" disabled></div>
+    <div class="field"><label>Email</label><input type="email" name="email" value="<%= emp.email || '' %>"><div class="hint">Used to sign in.</div></div>
+    <div class="field"><label>Mobile</label><input name="mobile" value="<%= emp.mobile || '' %>" inputmode="tel"><div class="hint">Also works for sign in. Email or mobile is required.</div></div>
+    <div class="field"><label>Department</label><select name="department_id"><option value="">–</option><% departments.forEach((d) => { %><option value="<%= d.id %>" <%= String(emp.department_id) === String(d.id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+    <div class="field"><label>Designation</label><select name="designation_id"><option value="">–</option><% designations.forEach((d) => { %><option value="<%= d.id %>" <%= String(emp.designation_id) === String(d.id) ? 'selected' : '' %>><%= d.name %></option><% }) %></select></div>
+    <div class="field"><label>System role *</label><select name="role"><% roles.forEach((r) => { %><option value="<%= r %>" <%= emp.role === r ? 'selected' : '' %>><%= roleLabel[r] %></option><% }) %></select><div class="hint">Role controls access. Designation is only a job title.</div></div>
+    <div class="field"><label>Employment type</label><select name="employment_type"><% types.forEach((t) => { %><option <%= emp.employment_type === t ? 'selected' : '' %>><%= t %></option><% }) %></select></div>
+    <div class="field"><label>Date of joining</label><input type="date" name="doj" value="<%= emp.doj || '' %>"></div>
+    <div class="field"><label>Date of birth</label><input type="date" name="dob" value="<%= emp.dob || '' %>"></div>
+    <div class="field"><label>Gender</label><select name="gender"><option value="">–</option><% ['Female','Male','Other'].forEach((g) => { %><option <%= emp.gender === g ? 'selected' : '' %>><%= g %></option><% }) %></select></div>
+    <div class="field"><label>Reporting officer</label><select name="reporting_officer_id"><option value="">–</option><% officers.forEach((o) => { if (isNew || o.id !== emp.id) { %><option value="<%= o.id %>" <%= String(emp.reporting_officer_id) === String(o.id) ? 'selected' : '' %>><%= o.name %> (<%= o.emp_code %>)</option><% } }) %></select></div>
+    <div class="field"><label>Emergency contact</label><input name="emergency_contact" value="<%= emp.emergency_contact || '' %>"></div>
+    <div class="field"><label>Photo</label><input type="file" name="photo" accept="image/png,image/jpeg,image/webp"><div class="hint">JPG / PNG / WebP, up to 3 MB.</div></div>
+    <div class="field full"><label>Address</label><textarea name="address"><%= emp.address || '' %></textarea></div>
+    <div class="field"><label>Attendance</label><select name="track_attendance"><option value="1" <%= emp.track_attendance === 0 ? '' : 'selected' %>>Required (QR check-in)</option><option value="0" <%= emp.track_attendance === 0 ? 'selected' : '' %>>Not tracked</option></select></div>
+    <% if (isNew) { %><div class="field"><label>Initial password</label><input name="password" minlength="8" placeholder="Leave blank to generate"><div class="hint">The employee must change it at first login.</div></div><% } %>
+  </div>
+  <div class="row"><button class="btn" type="submit"><%= isNew ? 'Create staff' : 'Save changes' %></button><a class="btn alt" href="/staff<%= isNew ? '' : '/' + emp.id %>">Cancel</a></div>
+</form>
+<%- include('../partials/foot') %>

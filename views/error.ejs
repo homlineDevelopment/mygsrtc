@@ -1,0 +1,7 @@
+<%- include('partials/head') %>
+<div class="<%= user ? 'card' : 'auth-card' %>" style="max-width:520px;margin:<%= user ? '0' : 'auto' %>">
+  <h2><%= title %></h2>
+  <p><%= message %></p>
+  <a class="btn alt" href="<%= user ? '/' : '/login' %>">Go to <%= user ? 'dashboard' : 'sign in' %></a>
+</div>
+<%- include('partials/foot') %>

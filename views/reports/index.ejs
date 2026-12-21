@@ -1,0 +1,29 @@
+<%- include('../partials/head') %>
+<% if (!canView) { %><div class="notice">Reports are not enabled for your role. Ask Administration to enable them in Settings.</div><% } %>
+<div class="grid g2">
+  <% [
+    ['register', 'Monthly attendance register', 'Staff rows, date columns and totals.', 'month'],
+    ['daily', 'Daily attendance', 'Check-in / check-out for one day.', 'date'],
+    ['exceptions', 'Late, early & missing punches', 'Exceptions for a month.', 'exc'],
+    ['yearly', 'Yearly attendance statement', 'Days present per month.', 'year'],
+    ['leavebalance', 'Leave balance statement', 'Entitlement, used, pending and remaining.', 'year'],
+    ['leaveregister', 'Leave applications register', 'All applications for a year.', 'year'],
+  ].forEach(([name, label, help, kind]) => { %>
+  <form class="card" method="get" action="/reports/<%= name %>">
+    <h2><%= label %></h2><p class="mute"><%= help %></p>
+    <div class="form-grid">
+      <% if (kind === 'month' || kind === 'exc') { %><div class="field"><label>Month</label><input type="month" name="month" value="<%= month %>"></div><% } %>
+      <% if (kind === 'date') { %><div class="field"><label>Date</label><input type="date" name="date" value="<%= date %>"></div><% } %>
+      <% if (kind === 'year') { %><div class="field"><label>Year</label><input type="number" name="year" value="<%= year %>" min="2000" max="2100"></div><% } %>
+      <% if (kind === 'exc') { %><div class="field"><label>Type</label><select name="type"><option value="late">Late arrivals</option><option value="early">Early departures</option><option value="missing">Missing punches</option></select></div><% } %>
+      <% if (!isStaff) { %><div class="field"><label>Department</label><select name="dept"><option value="">All</option><% departments.forEach((d) => { %><option value="<%= d.id %>"><%= d.name %></option><% }) %></select></div><% } %>
+    </div>
+    <div class="row">
+      <button class="btn" type="submit">View</button>
+      <% const can = name.startsWith('leave') ? canExportLeave : canExportAtt; %>
+      <% if (can) { %><button class="btn alt" type="submit" name="format" value="xlsx">Excel</button><button class="btn alt" type="submit" name="format" value="pdf">PDF</button><% } %>
+    </div>
+  </form>
+  <% }) %>
+</div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,9 @@
+<%- include('partials/head') %>
+<div class="card scan">
+  <div class="big <%= ok ? 'ok' : 'err' %>"><%= ok ? '✓' : '✕' %></div>
+  <h2><%= heading %></h2>
+  <p><%= message %></p>
+  <% if (ok) { %><p class="mute"><%= user.name %> · <%= user.emp_code %> · <%= T.fmtDate(T.today()) %></p><% } %>
+  <a class="btn" href="/">Go to my dashboard</a>
+</div>
+<%- include('partials/foot') %>

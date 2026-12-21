@@ -1,0 +1,27 @@
+<%- include('partials/head') %>
+<div class="grid <%= user.role === 'admin' ? 'g-main' : '' %>">
+  <div>
+    <% if (!rows.length) { %><div class="card empty">No announcements yet.</div><% } %>
+    <% rows.forEach((a) => { %>
+      <div class="card">
+        <div class="row between"><h2 class="mb0"><%= a.title %></h2>
+          <% if (user.role === 'admin') { %><form method="post" action="/announcements/<%= a.id %>/delete" data-confirm="Delete this announcement?"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn danger sm" type="submit">Delete</button></form><% } %></div>
+        <small><%= T.fmtStamp(a.created_at) %> · <%= a.department || 'All staff' %><%= a.author ? ' · ' + a.author : '' %></small>
+        <p style="white-space:pre-wrap"><%= a.body %></p>
+      </div>
+    <% }) %>
+  </div>
+  <% if (user.role === 'admin') { %>
+  <div class="card">
+    <h2>New announcement</h2>
+    <form method="post" action="/announcements">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label>Title</label><input name="title" required maxlength="120"></div>
+      <div class="field"><label>Message</label><textarea name="body" required maxlength="2000"></textarea></div>
+      <div class="field"><label>Send to</label><select name="department_id"><option value="">All staff</option><% departments.forEach((d) => { %><option value="<%= d.id %>"><%= d.name %> only</option><% }) %></select></div>
+      <button class="btn" type="submit">Post &amp; notify</button>
+    </form>
+  </div>
+  <% } %>
+</div>
+<%- include('partials/foot') %>
