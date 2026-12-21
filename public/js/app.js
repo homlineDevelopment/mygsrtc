@@ -12,6 +12,23 @@
   var btn = document.getElementById('menuBtn'), side = document.getElementById('side');
   if (btn && side) btn.addEventListener('click', function () { side.classList.toggle('open'); });
 
+  // Desktop: collapse / expand the sidebar with the arrow tab (remembered)
+  var tab = document.getElementById('sideTab'), shell = document.querySelector('.shell');
+  if (tab && shell) {
+    var setCol = function (c) {
+      shell.classList.toggle('collapsed', c);
+      tab.setAttribute('aria-expanded', c ? 'false' : 'true');
+      var t = c ? 'Show menu' : 'Hide menu';
+      tab.setAttribute('aria-label', t); tab.title = t;
+    };
+    try { setCol(localStorage.getItem('sideCollapsed') === '1'); } catch (e) {}
+    tab.addEventListener('click', function () {
+      var c = !shell.classList.contains('collapsed');
+      setCol(c);
+      try { localStorage.setItem('sideCollapsed', c ? '1' : '0'); } catch (e) {}
+    });
+  }
+
   // Confirm before risky actions:  <form data-confirm="Are you sure?">
   document.addEventListener('submit', function (e) {
     var msg = e.target.getAttribute && e.target.getAttribute('data-confirm');
