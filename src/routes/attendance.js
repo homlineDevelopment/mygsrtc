@@ -14,29 +14,75 @@ const T = require('../time');
 const viewers = requireRole('admin', 'director', 'asst_director');
 const STATUSES = ['Present', 'Half Day', 'Official Duty', 'Work From Home'];
 
-// ------------------------------------------------------------ staff scans the QR with the phone camera
-router.get('/a/:token', (req, res) => {
-  const u = req.user;
-  const show = (ok, title, message, extra = {}) => res.status(ok ? 200 : 400).render('scan-result', { title: 'Attendance', ok, heading: title, message, ...extra });
+// ------------------------------------------------------------ staff scans the QR (camera app or the in-portal scanner)
+const showResult = (res, ok, title, message, extra = {}) => res.status(ok ? 200 : 400).render('scan-result', { title: 'Attendance', ok, heading: title, message, ...extra });
 
-  const emp = get('SELECT track_attendance FROM employees WHERE id=?', u.employee_id);
-  if (!emp.track_attendance) return show(false, 'Not required', 'Attendance marking is not enabled for your account.');
+// Records the punch and builds the reply. `dist` = metres from the office screen when the location check ran.
+function record(req, res, session, dist) {
+  const u = req.user;
+  const r = punches.scan(u.employee_id, session.kind, req.ip, dist);
+  if (!r.ok) return showResult(res, false, r.title, r.message);
+  sheets.enqueue(r.id);
+  audit(req, r.kind === 'in' ? 'attendance_checkin' : 'attendance_checkout', 'attendance', r.id, { time: r.now, late: !!r.late, early: !!(r.row && r.row.early), totalMinutes: r.total, distanceM: dist });
+  const total = `Total worked today: ${T.fmtDur(r.total)}.`;
+  const near = dist === null || dist === undefined ? '' : ` Location checked (${dist} m from the office screen).`;
+  if (r.kind === 'in') {
+    return showResult(res, true, r.late ? 'Checked in (late)' : 'Checked in', `Check-in recorded at ${T.fmtTime(r.now)}.${r.late ? ' This is after the grace period, so it is marked as Late Arrival.' : ''}${r.first ? '' : ' Welcome back.'}${near}`, { time: r.now });
+  }
+  return showResult(res, true, 'Checked out', `Check-out recorded at ${T.fmtTime(r.now)}. ${total}${r.row.early ? ' This is before the office closing time (Early Departure).' : ''}${r.missingIn ? ' No check-in was found for today; Administration can review this.' : ''}${near} You can check in again if you return.`, { time: r.now });
+}
+
+// Checks every rule that does not depend on the phone's position.
+function precheck(req, res) {
+  const emp = get('SELECT track_attendance FROM employees WHERE id=?', req.user.employee_id);
+  if (!emp.track_attendance) { showResult(res, false, 'Not required', 'Attendance marking is not enabled for your account.'); return false; }
   if (!qr.ipAllowed(req.ip)) {
     audit(req, 'attendance_rejected', 'attendance', null, { reason: 'network', ip: req.ip });
-    return show(false, 'Wrong network', 'Please connect to the office Wi-Fi to mark attendance. If you are on approved off-site duty, ask Administration to record it.');
+    showResult(res, false, 'Wrong network', 'Please connect to the office Wi-Fi to mark attendance. If you are on approved off-site duty, ask Administration to record it.');
+    return false;
   }
-  const v = qr.validate(req.params.token);
-  if (v.error) { audit(req, 'attendance_rejected', 'attendance', null, { reason: 'token' }); return show(false, 'Could not mark attendance', v.error); }
+  return true;
+}
 
-  const r = punches.scan(u.employee_id, v.session.kind, req.ip);
-  if (!r.ok) return show(false, r.title, r.message);
-  sheets.enqueue(r.id);
-  audit(req, r.kind === 'in' ? 'attendance_checkin' : 'attendance_checkout', 'attendance', r.id, { time: r.now, late: !!r.late, early: !!(r.row && r.row.early), totalMinutes: r.total });
-  const total = `Total worked today: ${T.fmtDur(r.total)}.`;
-  if (r.kind === 'in') {
-    return show(true, r.late ? 'Checked in (late)' : 'Checked in', `Check-in recorded at ${T.fmtTime(r.now)}.${r.late ? ' This is after the grace period, so it is marked as Late Arrival.' : ''}${r.first ? '' : ' Welcome back.'}`, { time: r.now });
+router.get('/a/:token', (req, res) => {
+  if (!precheck(req, res)) return;
+  const v = qr.validate(req.params.token);
+  if (v.error) { audit(req, 'attendance_rejected', 'attendance', null, { reason: 'token' }); return showResult(res, false, 'Could not mark attendance', v.error); }
+  if (!qr.locationRequired()) return record(req, res, v.session, null);
+
+  // Location check on: ask the phone where it is, then confirm.
+  if (v.session.office_lat === null || v.session.office_lat === undefined) {
+    return showResult(res, false, 'Office location not set', qr.checkLocation(v.session, null).error);
   }
-  show(true, 'Checked out', `Check-out recorded at ${T.fmtTime(r.now)}. ${total}${r.row.early ? ' This is before the office closing time (Early Departure).' : ''}${r.missingIn ? ' No check-in was found for today; Administration can review this.' : ''} You can check in again if you return.`, { time: r.now });
+  const port = req.app.locals.httpsPort;
+  const host = (req.headers.host || '').split(':')[0];
+  res.render('scan-locate', {
+    title: 'Confirm your location', claim: qr.makeClaim(v.session.id, req.user.employee_id), kind: v.session.kind,
+    secureUrl: port && host ? `https://${host}:${port}/a/${encodeURIComponent(req.params.token)}` : null,
+  });
+});
+
+router.post('/a/confirm', (req, res) => {
+  if (!precheck(req, res)) return;
+  const session = qr.verifyClaim(req.body.claim, req.user.employee_id);
+  if (!session) return showResult(res, false, 'Please scan again', 'That check took too long or the session closed. Scan the QR code currently on the office screen.');
+  const pos = { lat: parseFloat(req.body.lat), lng: parseFloat(req.body.lng), acc: parseFloat(req.body.acc) };
+  const c = qr.checkLocation(session, pos);
+  if (!c.ok) {
+    audit(req, 'attendance_rejected', 'attendance', null, { reason: 'location', code: c.code, distanceM: c.dist === undefined ? null : c.dist });
+    return showResult(res, false, 'Location check failed', c.error);
+  }
+  return record(req, res, session, c.dist);
+});
+
+// The admin's QR screen reports where the office screen is (refreshed while the page is open).
+router.post('/attendance/session/location', requireRole('admin'), (req, res) => {
+  const s = qr.activeSession();
+  const lat = parseFloat(req.body.lat), lng = parseFloat(req.body.lng), acc = parseFloat(req.body.acc);
+  if (!s) return res.status(400).json({ ok: false, error: 'No session is running.' });
+  if (!qr.validCoords(lat, lng)) return res.status(400).json({ ok: false, error: 'Invalid location.' });
+  qr.setOfficeLocation(s.id, lat, lng, acc);
+  res.json({ ok: true, acc: Number.isFinite(acc) ? Math.round(acc) : null });
 });
 
 // Photo-scan page (works on plain HTTP, where live camera access is blocked by browsers)
@@ -72,7 +118,7 @@ router.get('/attendance/qr.json', requireRole('admin'), async (req, res) => {
   const url = `${qr.baseUrl(req)}/a/${t.token}`;
   const image = await QRCode.toDataURL(url, { width: 560, margin: 1, errorCorrectionLevel: 'M' });
   const count = get(`SELECT COUNT(*) c FROM attendance WHERE date=? AND ${s.kind === 'out' ? 'check_out' : 'check_in'} IS NOT NULL`, s.date).c;
-  res.set('Cache-Control', 'no-store').json({ active: true, kind: s.kind, image, nextIn: t.nextIn, count, host: qr.baseUrl(req) });
+  res.set('Cache-Control', 'no-store').json({ active: true, kind: s.kind, image, nextIn: t.nextIn, count, host: qr.baseUrl(req), locationOn: qr.locationRequired(), officeSet: s.office_lat !== null && s.office_lat !== undefined, officeAcc: s.office_acc === null || s.office_acc === undefined ? null : Math.round(s.office_acc) });
 });
 
 // ------------------------------------------------------------ dashboard (Admin / Director / Asst. Director)

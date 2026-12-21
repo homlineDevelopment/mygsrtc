@@ -11,6 +11,7 @@ const qr = require('../src/qr');
 const punches = require('../src/punches');
 const app = require('../src/app');
 require('./seed-demo').seed();
+dbm.setSetting('location_check', '0'); // the earlier scan tests do not send a position; location tests come later
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
@@ -34,6 +35,10 @@ class Client {
     const m = /name="_csrf" value="([a-f0-9]+)"/.exec(t) || /data-csrf="([a-f0-9]+)"/.exec(t);
     if (m) this.csrf = m[1];
     return { status: r.status, loc: r.headers.get('location'), t, type, buf };
+  }
+  async json(p, obj) {
+    const r = await fetch(this.base + p, { method: 'POST', headers: { Cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; '), 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf }, body: JSON.stringify(obj) });
+    return { status: r.status, j: await r.json().catch(() => ({})) };
   }
   get(p) { return this.req('GET', p); }
   post(p, b) { return this.req('POST', p, b || {}); }
@@ -125,6 +130,38 @@ class Client {
   r = await ravi.get('/files/' + att); ok(r.status === 200 && /pdf/.test(r.type), 'owner can open own attachment');
   r = await ravi.req('POST', '/leave/apply', fd2); ok(r.status === 403, 'multipart without CSRF token rejected');
 
+
+  // ---------- same-location check
+  dbm.setSetting('location_check', '1'); dbm.setSetting('location_radius_m', '150');
+  const OFFICE = { lat: 23.0225, lng: 72.5714 };
+  await admin.get('/attendance/session');
+  r = await meena.get('/a/' + tok()); ok(r.status === 400 && /office location is not set/i.test(r.t), 'location on, office not set -> clear message');
+  r = await ravi.json('/attendance/session/location', { lat: 1, lng: 1, acc: 5 }); ok(r.status === 403, 'only Administration can set the office location');
+  r = await admin.json('/attendance/session/location', { lat: 999, lng: 1, acc: 5 }); ok(r.status === 400, 'invalid office coordinates rejected');
+  r = await admin.json('/attendance/session/location', { lat: OFFICE.lat, lng: OFFICE.lng, acc: 10 }); ok(r.status === 200 && r.j.ok, 'admin screen reports the office location');
+  const locate = async (client) => { const x = await client.get('/a/' + tok()); return { x, claim: (/name="claim" value="([^"]+)"/.exec(x.t) || [])[1] }; };
+  const confirm = (client, claim, pos) => client.post('/a/confirm', { claim, ...pos });
+  let L = await locate(meena);
+  ok(L.x.status === 200 && /Confirming your location/.test(L.x.t) && !!L.claim, 'scan opens the location step with a signed claim');
+  r = await confirm(meena, L.claim, { lat: OFFICE.lat + 0.00045, lng: OFFICE.lng, acc: 15 });
+  ok(r.status === 200 && /Checked in/.test(r.t) && /Location checked/.test(r.t), 'about 50 m away -> check-in recorded');
+  const meenaId = dbm.get('SELECT id FROM employees WHERE email=?', 'meena@mygsrtc.local').id;
+  const dist = dbm.get('SELECT in_dist FROM attendance_punches WHERE employee_id=? ORDER BY id DESC LIMIT 1', meenaId).in_dist;
+  ok(dist >= 30 && dist <= 70, `distance stored (${dist} m), not the coordinates`);
+  ok(!Object.keys(dbm.get('SELECT * FROM attendance_punches WHERE employee_id=? LIMIT 1', meenaId)).some((k) => /lat|lng/.test(k)), 'staff coordinates are not stored');
+  L = await locate(ravi);
+  r = await confirm(ravi, L.claim, { lat: OFFICE.lat + 0.02, lng: OFFICE.lng, acc: 10 }); ok(r.status === 400 && /m from the office screen/.test(r.t), 'about 2 km away -> rejected');
+  r = await confirm(ravi, L.claim, { lat: OFFICE.lat, lng: OFFICE.lng, acc: 500 }); ok(r.status === 400 && /too imprecise/.test(r.t), 'very poor GPS accuracy -> rejected');
+  r = await confirm(ravi, L.claim, { lat: '', lng: '', acc: '' }); ok(r.status === 400 && /location is needed/.test(r.t), 'no position sent -> rejected');
+  r = await confirm(ravi, L.claim + 'x', { lat: OFFICE.lat, lng: OFFICE.lng, acc: 10 }); ok(r.status === 400 && /scan again/i.test(r.t), 'tampered claim rejected');
+  const stolen = (await locate(meena)).claim;
+  r = await confirm(ravi, stolen, { lat: OFFICE.lat, lng: OFFICE.lng, acc: 10 }); ok(r.status === 400 && /scan again/i.test(r.t), "someone else's claim rejected");
+  r = await confirm(ravi, L.claim, { lat: OFFICE.lat + 0.0012, lng: OFFICE.lng, acc: 20 }); ok(r.status === 200 && /Checked in/.test(r.t), 'about 130 m away (inside 150 m) -> accepted');
+  ok(!!dbm.get("SELECT 1 FROM audit_logs WHERE action='attendance_rejected' AND details LIKE '%location%'"), 'rejections are written to the audit log');
+  dbm.setSetting('location_check', '0');
+  const dirLoc = await meena.get('/a/' + tok()); ok(/Too soon|Checked/.test(dirLoc.t), 'location check off -> scan records directly (no location step)');
+  dbm.setSetting('location_check', '1');
+
   // ---------- reports & access control
   for (const [p, t] of [['/reports/register', 'text/html'], ['/reports/register?format=xlsx', 'sheet'], ['/reports/register?format=pdf', 'pdf'], ['/reports/daily?format=pdf', 'pdf'], ['/reports/yearly?format=xlsx', 'sheet'], ['/reports/leavebalance?format=pdf', 'pdf'], ['/reports/leaveregister?format=xlsx', 'sheet'], ['/reports/exceptions?type=missing&format=xlsx', 'sheet']]) {
     r = await admin.get(p); ok(r.status === 200 && r.type.includes(t), `report ${p}`);
@@ -133,7 +170,7 @@ class Client {
   for (const p of ['/staff', '/settings', '/audit', '/attendance/session', '/leave/approvals']) { r = await ravi.get(p); ok(r.status === 403, `staff blocked from ${p}`); }
   await admin.post('/staff/6/status', { status: 'inactive' });
   const g = C(); r = await g.login('kiran@mygsrtc.local', 'Demo@12345'); ok(r.status === 401, 'inactive user cannot log in');
-  await admin.post('/settings/general', { org_name: 'My GSRTC', tagline: 'T', office_start: '09:30', office_end: '18:00', grace_minutes: '10', half_day_hours: '4', working_days: ['1', '2', '3', '4', '5', '6'], qr_refresh_seconds: '45', approval_mode: 'either', allowed_ip_prefixes: '' });
+  await admin.post('/settings/general', { org_name: 'My GSRTC', tagline: 'T', office_start: '09:30', office_end: '18:00', grace_minutes: '10', half_day_hours: '4', working_days: ['1', '2', '3', '4', '5', '6'], qr_refresh_seconds: '45', approval_mode: 'either', allowed_ip_prefixes: '', location_check: '1', location_radius_m: '150' });
   ok(dbm.setting('approval_mode') === 'either' && dbm.setting('office_start') === '09:30', 'settings saved');
   r = await admin.post('/announcements', { title: 'Hello', body: 'Test', department_id: '' }); ok(r.status === 302, 'announcement posted');
   r = await admin.post('/calendar', { title: 'Holiday X', type: 'holiday', start_date: iso(d), end_date: '', notify: '1' }); ok(r.status === 302, 'calendar entry added');

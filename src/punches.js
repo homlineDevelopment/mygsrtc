@@ -33,7 +33,7 @@ function setSingle(attId, employeeId, date, inTime, outTime) {
 }
 
 // A scan by an employee. mode = 'in' | 'out' | 'both' (the session type shown on the office screen).
-function scan(employeeId, mode, ip) {
+function scan(employeeId, mode, ip, dist = null) {
   const today = T.today(), now = T.nowTime();
   let a = get('SELECT * FROM attendance WHERE employee_id=? AND date=?', employeeId, today);
   const rows = a ? intervals(a.id) : [];
@@ -64,17 +64,17 @@ function scan(employeeId, mode, ip) {
         run('UPDATE attendance SET late=?,source=?,in_ip=? WHERE id=?', status.flagsFor(now, null).late, 'qr', ip, a.id);
         a.late = status.flagsFor(now, null).late;
       }
-      run('INSERT INTO attendance_punches(attendance_id,employee_id,date,in_time,in_ip) VALUES(?,?,?,?,?)', a.id, employeeId, today, now, ip);
+      run('INSERT INTO attendance_punches(attendance_id,employee_id,date,in_time,in_ip,in_dist) VALUES(?,?,?,?,?,?)', a.id, employeeId, today, now, ip, dist);
       return { id: a.id, kind: 'in', first, late: first ? !!a.late : false };
     }
     if (!a) { // check-out with no check-in at all today: keep the record, flag it for review
       const r = run(`INSERT INTO attendance(employee_id,date,status,source,remarks,out_ip,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`,
         employeeId, today, 'Present', 'qr', 'Check-in missing', ip, T.stamp(), T.stamp());
       a = { id: Number(r.lastInsertRowid) };
-      run('INSERT INTO attendance_punches(attendance_id,employee_id,date,out_time,out_ip) VALUES(?,?,?,?,?)', a.id, employeeId, today, now, ip);
+      run('INSERT INTO attendance_punches(attendance_id,employee_id,date,out_time,out_ip,out_dist) VALUES(?,?,?,?,?,?)', a.id, employeeId, today, now, ip, dist);
       return { id: a.id, kind: 'out', missingIn: true };
     }
-    run('UPDATE attendance_punches SET out_time=?,out_ip=? WHERE id=?', now, ip, open.id);
+    run('UPDATE attendance_punches SET out_time=?,out_ip=?,out_dist=? WHERE id=?', now, ip, dist, open.id);
     return { id: a.id, kind: 'out' };
   });
   const row = recompute(out.id);

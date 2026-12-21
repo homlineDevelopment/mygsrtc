@@ -35,11 +35,13 @@ router.post('/settings/general', admin, (req, res) => {
   const half = Number(b.half_day_hours);
   if (!Number.isFinite(half) || half < 1 || half > 12) errors.push('Half-day hours must be between 1 and 12.');
   if (!['two_level', 'either'].includes(b.approval_mode)) errors.push('Choose an approval workflow.');
+  const radius = Number(b.location_radius_m);
+  if (!Number.isFinite(radius) || radius < 20 || radius > 2000) errors.push('Location distance must be between 20 and 2000 metres.');
   const days = [].concat(b.working_days || []).map(Number).filter((n) => n >= 0 && n <= 6);
   if (!days.length) errors.push('Select at least one working day.');
   if (errors.length) { flash(req, 'err', errors.join(' ')); return res.redirect('/settings'); }
   const before = allSettings();
-  const set = { org_name: b.org_name.trim(), tagline: String(b.tagline || '').trim(), office_start: b.office_start, office_end: b.office_end, grace_minutes: grace, half_day_hours: half, working_days: days.join(','), qr_refresh_seconds: qrs, allowed_ip_prefixes: String(b.allowed_ip_prefixes || '').trim(), approval_mode: b.approval_mode };
+  const set = { org_name: b.org_name.trim(), tagline: String(b.tagline || '').trim(), office_start: b.office_start, office_end: b.office_end, grace_minutes: grace, half_day_hours: half, working_days: days.join(','), qr_refresh_seconds: qrs, allowed_ip_prefixes: String(b.allowed_ip_prefixes || '').trim(), approval_mode: b.approval_mode, location_check: b.location_check ? '1' : '0', location_radius_m: radius };
   for (const [k, v] of Object.entries(set)) setSetting(k, v);
   audit(req, 'settings_update', 'settings', null, { changed: Object.keys(set).filter((k) => String(before[k]) !== String(set[k])) });
   flash(req, 'ok', 'Settings saved.');

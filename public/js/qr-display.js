@@ -32,6 +32,33 @@
   }, 1000);
   load();
 
+  // Same-location check: this screen tells the server where the office is (refreshed every few minutes).
+  var locState = document.getElementById('qrLocState');
+  if (img.getAttribute('data-loc') === '1' && locState) {
+    var csrf = document.body.getAttribute('data-csrf');
+    var sendLoc = function () {
+      if (!navigator.geolocation || !window.isSecureContext) {
+        locState.textContent = 'This page is not secure, so the browser cannot share its location. Open the portal at https:// or http://localhost on this PC.';
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(function (p) {
+        fetch('/attendance/session/location', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+          body: JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          locState.textContent = j.ok ? 'Office location set' + (j.acc ? ' (accuracy about ' + j.acc + ' m).' : '.') + (j.acc > 100 ? ' Accuracy is low: a desktop PC often guesses its position. Use a phone or tablet for this screen, or raise the allowed distance in Settings.' : '') : (j.error || 'Could not save the location.');
+        }).catch(function () { locState.textContent = 'Could not save the location. Check the connection.'; });
+      }, function (e) {
+        locState.textContent = e && e.code === 1
+          ? 'Location is blocked for this page. Allow it (lock icon in the address bar), then reload. Staff cannot mark attendance until it is set.'
+          : 'This device could not find its location. Staff cannot mark attendance until it is set.';
+      }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 60000 });
+    };
+    sendLoc();
+    setInterval(sendLoc, 5 * 60 * 1000);
+  }
+
   var fs = document.getElementById('fsBtn');
   if (fs) fs.addEventListener('click', function () {
     var el = document.getElementById('qrStage');

@@ -44,6 +44,8 @@ const DEFAULT_SETTINGS = {
   sheets_secret: '',
   qr_ttl_grace_seconds: '20',
   min_checkout_minutes: '5', // minimum minutes between two scans by the same person
+  location_check: '1', // staff must be near the admin's QR screen to mark attendance
+  location_radius_m: '150',
 };
 // Configurable permissions (report section 3)
 const DEFAULT_PERMS = {
@@ -162,8 +164,24 @@ function firstRun() {
   }
   run("INSERT OR IGNORE INTO settings(key,value) VALUES('seeded_v1','1')");
 }
+
+// Columns added after the first release. Safe to run on every start; skipped once recorded.
+function ensureColumn(table, column, type) {
+  if (drv.dialect === 'sqlite') {
+    if (!all(`PRAGMA table_info(${table})`).some((c) => c.name === column)) drv.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  } else drv.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type}`);
+}
+function migrate() {
+  if (get("SELECT 1 FROM settings WHERE key='schema_v2'")) return;
+  for (const c of ['office_lat', 'office_lng', 'office_acc']) ensureColumn('attendance_sessions', c, 'DOUBLE PRECISION');
+  ensureColumn('attendance_sessions', 'office_at', 'TEXT');
+  ensureColumn('attendance_punches', 'in_dist', 'INTEGER');
+  ensureColumn('attendance_punches', 'out_dist', 'INTEGER');
+  run("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_v2','1')");
+}
+
 drv.lock();
-try { firstRun(); } finally { drv.unlock(); }
+try { firstRun(); migrate(); } finally { drv.unlock(); }
 
 module.exports = {
   drv, get, all, run, tx, IS_PG, setting, setSetting, allSettings, hasPerm,

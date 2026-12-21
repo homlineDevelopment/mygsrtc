@@ -1,0 +1,22 @@
+<%- include('partials/head') %>
+<div class="card scan" id="loc">
+  <h2>Confirming your location</h2>
+  <p class="mute">To mark <b><%= kind === 'in' ? 'check-in' : kind === 'out' ? 'check-out' : 'attendance' %></b>, your phone must be near the office screen. Your exact position is not saved, only the distance.</p>
+
+  <div id="locBusy" class="notice">📍 Checking your location… tap <b>Allow</b> if your phone asks.</div>
+  <div id="locMsg" class="alert err" hidden></div>
+  <div id="locSecure" class="notice" hidden>
+    Your browser only shares location on a secure (HTTPS) page.
+    <% if (secureUrl) { %><br><a class="btn amber block" style="margin-top:.6rem" href="<%= secureUrl %>">Open the secure page</a>
+    <small class="mute">The first time, tap Advanced → Proceed to accept the office server's certificate.</small><% } %>
+  </div>
+
+  <form id="locForm" method="post" action="/a/confirm">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="claim" value="<%= claim %>">
+    <input type="hidden" name="lat" value=""><input type="hidden" name="lng" value=""><input type="hidden" name="acc" value="">
+  </form>
+  <button class="btn block" id="locRetry" type="button" hidden>Try again</button>
+  <p class="mute" style="margin-top:1rem"><a href="/scan">Scan again</a></p>
+</div>
+<%- include('partials/foot', { scripts: ['locate.js'] }) %>

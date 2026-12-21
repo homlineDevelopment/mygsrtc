@@ -18,11 +18,13 @@ function lanAddresses() {
 function baseUrl(req) {
   if (process.env.PUBLIC_BASE_URL) return process.env.PUBLIC_BASE_URL.replace(/\/+$/, '');
   const port = process.env.PORT || 3000;
+  const securePort = req.app && req.app.locals ? req.app.locals.httpsPort : 0;
   const host = (req.headers.host || '').split(':')[0];
   // If admin opened the page via localhost, phones cannot reach that: use the LAN address instead.
+  // With the location check on, phones need HTTPS (browsers only share location on secure pages).
   if (!host || host === 'localhost' || host === '127.0.0.1' || host === '::1') {
     const ip = lanAddresses()[0];
-    if (ip) return `http://${ip}:${port}`;
+    if (ip) return locationRequired() && securePort ? `https://${ip}:${securePort}` : `http://${ip}:${port}`;
   }
   return `${req.protocol}://${req.headers.host}`;
 }
@@ -72,4 +74,57 @@ function ipAllowed(ip) {
   return prefixes.some((p) => clean.startsWith(p));
 }
 
-module.exports = { baseUrl, lanAddresses, activeSession, startSession, endSession, currentToken, validate, ipAllowed };
+
+// ---------------------------------------------------------------- same-location check
+const locationRequired = () => setting('location_check') === '1';
+const validCoords = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+function metres(lat1, lng1, lat2, lng2) { // haversine distance
+  const R = 6371000, rad = (d) => (d * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// The admin's QR screen reports where it is; staff must be near that point.
+function setOfficeLocation(sessionId, lat, lng, acc) {
+  run('UPDATE attendance_sessions SET office_lat=?,office_lng=?,office_acc=?,office_at=? WHERE id=?', lat, lng, Number.isFinite(acc) ? acc : null, T.stamp(), sessionId);
+}
+
+function checkLocation(session, pos) {
+  if (!locationRequired()) return { ok: true, dist: null };
+  if (session.office_lat === null || session.office_lat === undefined) {
+    return { ok: false, code: 'office', error: 'The office location is not set yet. Ask Administration to keep the QR screen open and allow its location.' };
+  }
+  if (!pos || !validCoords(pos.lat, pos.lng)) {
+    return { ok: false, code: 'nopos', error: 'Your location is needed to mark attendance. Allow location access for this site, then try again.' };
+  }
+  const acc = Number.isFinite(pos.acc) && pos.acc >= 0 ? pos.acc : 0;
+  if (acc > 200) return { ok: false, code: 'acc', error: `Your phone's location is too imprecise (about ${Math.round(acc)} m). Turn on GPS / precise location and try again.` };
+  const dist = metres(session.office_lat, session.office_lng, pos.lat, pos.lng);
+  const radius = Number(setting('location_radius_m')) || 150;
+  const slack = Math.min(acc, 50) + Math.min(Number(session.office_acc) || 0, 50); // allow for normal GPS error on both devices
+  if (dist > radius + slack) {
+    return { ok: false, code: 'far', dist: Math.round(dist), error: `You are about ${Math.round(dist)} m from the office screen. Attendance can only be marked within ${radius} m of it.` };
+  }
+  return { ok: true, dist: Math.round(dist) };
+}
+
+// A short-lived signed "claim" lets the location step take a minute (permission prompts) after the QR token has rotated.
+const claimKey = () => process.env.SESSION_SECRET || 'dev-only-secret-change-me';
+const sign = (body) => crypto.createHmac('sha256', claimKey()).update('claim|' + body).digest('hex').slice(0, 32);
+function makeClaim(sessionId, employeeId) {
+  const body = `${sessionId}.${employeeId}.${Date.now() + 3 * 60000}`;
+  return `${body}.${sign(body)}`;
+}
+function verifyClaim(claim, employeeId) {
+  const parts = String(claim || '').split('.');
+  if (parts.length !== 4) return null;
+  const body = parts.slice(0, 3).join('.');
+  const a = Buffer.from(parts[3]), b = Buffer.from(sign(body));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (Number(parts[1]) !== Number(employeeId) || Number(parts[2]) < Date.now()) return null;
+  const s = get('SELECT * FROM attendance_sessions WHERE id=?', Number(parts[0]));
+  return s && s.active && s.date === T.today() ? s : null;
+}
+
+module.exports = { locationRequired, validCoords, setOfficeLocation, checkLocation, makeClaim, verifyClaim, baseUrl, lanAddresses, activeSession, startSession, endSession, currentToken, validate, ipAllowed };

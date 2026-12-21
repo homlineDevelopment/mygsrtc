@@ -15,9 +15,10 @@
   <div class="stage" id="qrStage">
     <h2>Scan to <%= session.kind === 'in' ? 'CHECK IN' : session.kind === 'out' ? 'CHECK OUT' : 'CHECK IN / OUT' %></h2>
     <div class="mute"><%= org.org_name %> · <%= T.fmtDate(session.date) %></div>
-    <img id="qrImg" data-refresh="<%= refresh %>" alt="Attendance QR code" width="460" height="460">
+    <img id="qrImg" data-refresh="<%= refresh %>" data-loc="<%= org.location_check === '1' ? '1' : '0' %>" alt="Attendance QR code" width="460" height="460">
     <div class="bar"><i id="qrBar"></i></div>
     <div>New code in <b id="qrTimer">–</b> s · <b id="qrCount">0</b> checked in today</div>
+    <% if (org.location_check === '1') { %><div id="qrLoc" class="notice" style="margin:.6rem auto;max-width:460px">📍 Location check is ON: staff must be within <%= org.location_radius_m %> m of this screen. <b id="qrLocState">Getting this screen's location… allow it when the browser asks.</b></div><% } %>
     <div class="mute" style="margin-top:.4rem">Open phone camera → scan → sign in if asked. Phones must reach <b id="qrHost"></b></div>
     <div class="notice" id="qrNote" hidden style="margin-top:.8rem">This page was opened as "localhost", so no LAN address could be found. Set PUBLIC_BASE_URL in .env to this PC's address (for example http://192.168.1.20:3000).</div>
   </div>

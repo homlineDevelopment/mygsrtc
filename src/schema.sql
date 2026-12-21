@@ -69,7 +69,11 @@ CREATE TABLE IF NOT EXISTS attendance_sessions (
   active     INTEGER NOT NULL DEFAULT 1,
   started_by INTEGER,
   started_at TEXT,
-  ended_at   TEXT
+  ended_at   TEXT,
+  office_lat DOUBLE PRECISION,
+  office_lng DOUBLE PRECISION,
+  office_acc DOUBLE PRECISION,
+  office_at  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS attendance_qr_tokens (
@@ -236,7 +240,9 @@ CREATE TABLE IF NOT EXISTS attendance_punches (
   in_time       TEXT,
   out_time      TEXT,
   in_ip         TEXT,
-  out_ip        TEXT
+  out_ip        TEXT,
+  in_dist       INTEGER,
+  out_dist      INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_punch_att ON attendance_punches(attendance_id);
 
