@@ -2,7 +2,8 @@
  * My GSRTC – attendance receiver for Google Sheets.
  *
  * SETUP (once):
- *  1. Open your Google Sheet -> Extensions -> Apps Script.
+ *  1. Either open your Google Sheet -> Extensions -> Apps Script (then leave SHEET_ID empty),
+ *     or create a standalone project at script.google.com and put the sheet's ID in SHEET_ID.
  *  2. Delete any code there and paste this whole file. Save.
  *  3. Change SECRET below to any long random text (the same text goes into the portal's Settings).
  *  4. Click Deploy -> New deployment -> type "Web app".
@@ -11,6 +12,9 @@
  *  5. In the portal: Settings -> Google Sheet, paste the URL and the same secret, click "Test connection".
  */
 var SECRET = 'CHANGE-THIS-SECRET'; // use a long random text; the same text goes into the portal's Settings
+// Leave SHEET_ID empty when the script was created from the sheet (Extensions -> Apps Script).
+// For a standalone script, put the sheet's ID here (the long text between /d/ and /edit in its address).
+var SHEET_ID = '';
 var TAB = 'Attendance';
 var HEADERS = ['Date', 'Emp ID', 'Name', 'Department', 'Designation', 'First In', 'Last Out', 'Total Hours', 'In/Out Log', 'Status', 'Early Departure', 'Source', 'Remarks', 'Recorded At'];
 
@@ -38,7 +42,7 @@ function out(o) {
 }
 
 function getSheet() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(TAB);
   if (!sh) sh = ss.insertSheet(TAB);
   if (sh.getLastRow() === 0) {
@@ -50,7 +54,13 @@ function getSheet() {
   return sh;
 }
 
-// One row per employee per date; check-out updates the same row.
+// Google Sheets may turn '2026-12-21' into a real date, so compare in a normalised form.
+function norm(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(v);
+}
+
+// One row per employee per date; later scans (check-out, coming back) update the same row.
 function upsert(sh, r) {
   var values = [r.date, r.empCode, r.name, r.department, r.designation, r.checkIn, r.checkOut, r.totalHours, r.log,
     r.status, r.early ? 'Yes' : '', r.source, r.remarks, r.recordedAt];
