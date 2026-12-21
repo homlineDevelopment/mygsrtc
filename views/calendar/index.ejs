@@ -15,7 +15,7 @@
   <% [['holiday','Holiday'],['meeting','Meeting'],['event','Event'],['training','Training'],['deadline','Deadline'],['leave','Staff on leave'],['birthday','Birthday'],['anniversary','Work anniversary']].forEach(([k, l]) => { %><span><span class="dotk k-<%= k %>"></span><%= l %></span><% }) %>
 </div>
 <div class="grid g-main">
-<div>
+<div class="cal-scroll">
   <div class="cal <%= view %>">
     <% if (view !== 'day') { T.DAY_NAMES.forEach((n) => { %><div class="h"><%= n %></div><% }) } %>
     <% days.forEach((d) => { const items = byDate[d] || []; %>

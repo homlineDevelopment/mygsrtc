@@ -12,6 +12,26 @@
   var btn = document.getElementById('menuBtn'), side = document.getElementById('side');
   if (btn && side) btn.addEventListener('click', function () { side.classList.toggle('open'); });
 
+  // Mobile drawer: tap outside / pick a link closes it; swipe from the left edge opens, swipe left closes
+  if (side) {
+    document.addEventListener('click', function (e) {
+      if (side.classList.contains('open') && !side.contains(e.target) && e.target !== btn && !(btn && btn.contains(e.target))) side.classList.remove('open');
+    });
+    side.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('nav a')) side.classList.remove('open'); });
+    var sx = 0, sy = 0, tracking = false;
+    document.addEventListener('touchstart', function (e) {
+      var t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+      tracking = window.innerWidth <= 820 && (sx < 22 || side.classList.contains('open'));
+    }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+      if (!tracking) return; tracking = false;
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
+      if (dy > 60 || Math.abs(dx) < 60) return;
+      if (dx > 0 && !side.classList.contains('open') && sx < 22) side.classList.add('open');
+      else if (dx < 0 && side.classList.contains('open')) side.classList.remove('open');
+    }, { passive: true });
+  }
+
   // Desktop: collapse / expand the sidebar with the arrow tab (remembered)
   var tab = document.getElementById('sideTab'), shell = document.querySelector('.shell');
   if (tab && shell) {
