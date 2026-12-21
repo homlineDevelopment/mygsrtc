@@ -6,10 +6,19 @@
 </div>
 <p class="mute">Workflow: <b><%= org.approval_mode === 'two_level' ? 'Assistant Director reviews, then Director gives final approval' : 'Either the Assistant Director or the Director can approve' %></b> (change in Settings).</p>
 <% if (!rows.length) { %><div class="card empty">No applications here.</div><% } %>
+<% if (user.role === 'admin' && rows.length) { %>
+<form id="bulkForm" class="card row" method="post" action="/leave/delete-selected" data-confirm="Permanently delete the ticked leave applications? Approved leave will have its balance restored. This cannot be undone.">
+  <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="tab" value="<%= tab %>">
+  <label class="inline-check"><input type="checkbox" data-select-all="ids"> Select all</label>
+  <input class="grow" name="reason" placeholder="Reason for deleting (required, kept in the audit log)">
+  <button class="btn danger sm" type="submit">Delete selected</button>
+</form>
+<% } %>
+
 <% rows.forEach((a) => { %>
   <div class="card">
     <div class="row between">
-      <div><b><a href="/leave/<%= a.id %>"><%= a.name %></a></b> <small><%= a.emp_code %> · <%= a.designation || '' %> · <%= a.department || '' %></small></div>
+      <div><% if (user.role === 'admin') { %><input type="checkbox" name="ids" value="<%= a.id %>" form="bulkForm" aria-label="Select application <%= a.id %>"> <% } %><b><a href="/leave/<%= a.id %>"><%= a.name %></a></b> <small><%= a.emp_code %> · <%= a.designation || '' %> · <%= a.department || '' %></small></div>
       <span class="badge <%= badge(a.status) %>"><%= statusText(a.status) %></span>
     </div>
     <div class="grid g3 mt">

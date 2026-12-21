@@ -272,11 +272,73 @@ class Client {
   r = await admin.post('/calendar', { title: 'Holiday X', type: 'holiday', start_date: iso(d), end_date: '', notify: '1' }); ok(r.status === 302, 'calendar entry added');
   r = await admin.get('/audit'); ok(/attendance_checkin/.test(r.t), 'audit log has check-in');
 
+  // ---------- delete leave history (Administration)
+  const d40 = new Date(); d40.setUTCDate(d40.getUTCDate() + 40);
+  while ([0, 6].includes(d40.getUTCDay())) d40.setUTCDate(d40.getUTCDate() + 1); // a weekday
+  const ld = iso(d40), ly = Number(ld.slice(0, 4));
+  const rid = dbm.get('SELECT id FROM employees WHERE email=?', 'ravi@mygsrtc.local').id;
+  const lbal = () => dbm.get('SELECT used,pending FROM leave_balances WHERE employee_id=? AND leave_type_id=1 AND year=?', rid, ly) || { used: 0, pending: 0 };
+  const b0 = lbal();
+  await ravi.get('/leave/apply');
+  r = await ravi.post('/leave/apply', { leave_type_id: '1', from_date: ld, to_date: ld, reason: 'delete test A' });
+  const lidA = Number(r.loc.split('/').pop());
+  await ad.get('/leave/' + lidA); await ad.post(`/leave/${lidA}/action`, { action: 'approve', remarks: 'ok' });
+  await dir.get('/leave/' + lidA); await dir.post(`/leave/${lidA}/action`, { action: 'approve', remarks: 'ok' });
+  ok(dbm.get('SELECT status FROM leave_applications WHERE id=?', lidA).status === 'approved' && lbal().used === b0.used + 1, 'test leave approved and deducted (settings mode: either)');
+  await admin.get('/leave/' + lidA);
+  r = await admin.get('/leave/' + lidA); ok(/Delete this application/.test(r.t), 'admin sees the delete option on a leave application');
+  r = await dir.get('/leave/' + lidA); ok(!/Delete this application/.test(r.t), 'Director does not see the delete option');
+  r = await ravi.post(`/leave/${lidA}/delete`, { reason: 'x' }); ok(r.status === 403 && !!dbm.get('SELECT 1 FROM leave_applications WHERE id=?', lidA), 'staff cannot delete leave');
+  r = await dir.post(`/leave/${lidA}/delete`, { reason: 'x' }); ok(r.status === 403, 'Director cannot delete leave');
+  await admin.post(`/leave/${lidA}/delete`, { reason: '' }); ok(!!dbm.get('SELECT 1 FROM leave_applications WHERE id=?', lidA), 'leave delete needs a reason');
+  await admin.post(`/leave/${lidA}/delete`, { reason: 'Test data' });
+  ok(!dbm.get('SELECT 1 FROM leave_applications WHERE id=?', lidA) && dbm.get('SELECT COUNT(*) c FROM leave_approvals WHERE application_id=?', lidA).c === 0, 'leave application and its approval trail deleted');
+  ok(lbal().used === b0.used && lbal().pending === b0.pending, 'deleting approved leave gives the balance back');
+  ok(!!dbm.get("SELECT 1 FROM audit_logs WHERE action='leave_delete' AND details LIKE '%Test data%'"), 'leave deletion audited with the reason');
+  // bulk: one pending + one rejected
+  const d41 = new Date(d40); d41.setUTCDate(d41.getUTCDate() + 7); const d42 = new Date(d40); d42.setUTCDate(d42.getUTCDate() + 14);
+  await ravi.get('/leave/apply');
+  r = await ravi.post('/leave/apply', { leave_type_id: '1', from_date: iso(d41), to_date: iso(d41), reason: 'delete test B' }); const lidB = Number(r.loc.split('/').pop());
+  r = await ravi.post('/leave/apply', { leave_type_id: '1', from_date: iso(d42), to_date: iso(d42), reason: 'delete test C' }); const lidC = Number(r.loc.split('/').pop());
+  await ad.get('/leave/' + lidC); await ad.post(`/leave/${lidC}/action`, { action: 'reject', remarks: 'no' });
+  ok(lbal().pending === b0.pending + 1, 'one pending day is reserved before deleting');
+  r = await admin.get('/leave/approvals?tab=all'); ok(/name="ids" value="\d+" form="bulkForm"/.test(r.t) && /Delete selected/.test(r.t) && /data-select-all="ids"/.test(r.t), 'approvals list has checkboxes and a Delete selected bar for admin');
+  r = await dir.get('/leave/approvals?tab=all'); ok(!/Delete selected/.test(r.t), 'Director does not get the bulk delete bar');
+  await admin.post('/leave/delete-selected', { ids: [String(lidB), String(lidC)], reason: '' }); ok(!!dbm.get('SELECT 1 FROM leave_applications WHERE id=?', lidB), 'bulk delete needs a reason');
+  await admin.post('/leave/delete-selected', { ids: [String(lidB), String(lidC)], reason: 'Cleanup' });
+  ok(!dbm.get('SELECT 1 FROM leave_applications WHERE id IN (?,?)', lidB, lidC) && lbal().pending === b0.pending, 'selected applications deleted and the pending day released');
+
+  // ---------- notification history
+  const mid = dbm.get('SELECT id FROM employees WHERE email=?', 'meena@mygsrtc.local').id;
+  const uid = (eid) => dbm.get('SELECT id FROM users WHERE employee_id=?', eid).id;
+  const addN = (u, read, at) => dbm.run('INSERT INTO notifications(user_id,title,is_read,created_at) VALUES(?,?,?,?)', u, 'n', read, at).lastInsertRowid;
+  const n1 = addN(uid(rid), 0, T.stamp()), n2 = addN(uid(rid), 1, T.stamp()), n3 = addN(uid(rid), 1, '2020-01-01 10:00:00'), m1 = addN(uid(mid), 1, '2020-01-01 10:00:00'), m2 = addN(uid(mid), 0, T.stamp());
+  const has = (id) => !!dbm.get('SELECT 1 FROM notifications WHERE id=?', id);
+  r = await ravi.get('/notifications'); ok(/Delete this notification/.test(r.t) && /Delete read/.test(r.t) && !/for everyone/.test(r.t), 'notification page offers delete; the everyone-option is admin only');
+  await ravi.post(`/notifications/${n1}/delete`, {}); ok(!has(n1), 'a person can delete their own notification');
+  await ravi.post(`/notifications/${m2}/delete`, {}); ok(has(m2), "a person cannot delete someone else's notification");
+  await ravi.post('/notifications/clear', { scope: 'read' }); ok(!has(n2) && !has(n3) && has(m1), "'Delete read' removes only my read notifications");
+  const n4 = addN(uid(rid), 0, T.stamp());
+  await ravi.post('/notifications/clear', { scope: 'all' }); ok(!has(n4) && has(m1) && has(m2), "'Delete all' removes only my notifications");
+  r = await ravi.post('/notifications/admin-clear', { scope: 'all' }); ok(r.status === 403 && has(m2), 'staff cannot clear everyone\'s notifications');
+  r = await admin.get('/notifications'); ok(/for everyone/.test(r.t), 'admin sees the notification history controls');
+  await admin.post('/notifications/admin-clear', { scope: 'older', days: '30' }); ok(!has(m1) && has(m2), 'admin: older than 30 days removed, recent kept');
+  await admin.post('/notifications/admin-clear', { scope: 'all' }); ok(dbm.get('SELECT COUNT(*) c FROM notifications').c === 0, 'admin: delete everyone\'s notifications');
+  ok(!!dbm.get("SELECT 1 FROM audit_logs WHERE action='notifications_clear'"), 'notification clearing is audited');
+
+  // ---------- show/hide password
+  const appJs = (await C().get('/static/js/app.js')).t, css = (await C().get('/static/css/app.css')).t;
+  ok(/input\[type="password"\]/.test(appJs) && /pw-eye/.test(appJs) && /\.pw-eye/.test(css), 'show/hide password button code and styles are shipped');
+  r = await C().get('/login'); ok(/type="password"/.test(r.t) && /\/static\/js\/app\.js/.test(r.t), 'login page has a password box and loads the script that adds the eye button');
+  r = await admin.get('/account/password'); ok((r.t.match(/type="password"/g) || []).length === 3, 'change-password page has three password boxes (all get the eye)');
+
   // ---------- clear test data (runs last: it wipes data)
   const cnt = (sql) => dbm.get(sql).c;
   const CL = { attendance: 'SELECT COUNT(*) c FROM attendance', leave: 'SELECT COUNT(*) c FROM leave_applications', notif: 'SELECT COUNT(*) c FROM notifications', ann: 'SELECT COUNT(*) c FROM announcements', cal: "SELECT COUNT(*) c FROM calendar_events WHERE type<>'holiday'", hol: "SELECT COUNT(*) c FROM calendar_events WHERE type='holiday'", staff: "SELECT COUNT(*) c FROM users WHERE role<>'admin'" };
   dbm.run("INSERT INTO attendance(employee_id,date,check_in,status,source) VALUES(?,?,?,?,?)", dbm.get('SELECT id FROM employees WHERE email=?', 'ravi@mygsrtc.local').id, '2026-01-05', '09:00:00', 'Present', 'qr');
   dbm.run("INSERT INTO calendar_events(title,type,start_date,created_at) VALUES(?,?,?,?)", 'Team meeting', 'meeting', '2026-12-30', '2026-12-21 10:00:00');
+  dbm.run("INSERT INTO leave_applications(employee_id,leave_type_id,from_date,to_date,days,reason,status,created_at) VALUES(?,?,?,?,?,?,?,?)", dbm.get('SELECT id FROM employees WHERE email=?', 'ravi@mygsrtc.local').id, 1, '2026-02-02', '2026-02-02', 1, 'sample', 'cancelled', '2026-01-20 10:00:00');
+  dbm.run("INSERT INTO notifications(user_id,title,created_at) VALUES(?,?,?)", 1, 'sample', '2026-12-21 10:00:00');
   r = await admin.get('/settings'); ok(/id="cleardata"/.test(r.t) && /CLEAR TEST DATA/.test(r.t), 'Settings has the Clear test data section');
   ok(cnt(CL.attendance) > 0 && cnt(CL.leave) > 0 && cnt(CL.notif) > 0 && cnt(CL.ann) > 0 && cnt(CL.cal) > 0 && cnt(CL.hol) > 0 && cnt(CL.staff) > 0, 'there is test data of every kind to clear');
   const before = { a: cnt(CL.attendance), l: cnt(CL.leave), s: cnt(CL.staff) };

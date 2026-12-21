@@ -202,6 +202,48 @@ router.post('/leave/:id/respond', (req, res) => {
   res.redirect(`/leave/${app.id}`);
 });
 
+
+// ------------------------------------------------------------ delete leave history (Administration only, always audited)
+// Removes an application and its approval trail. Balances are put back as if it had never been made.
+function removeApplication(app) {
+  tx(() => {
+    if (app.status === 'approved') L.adjust(app, { used: -app.days });
+    else if (['pending', 'ad_approved', 'clarification'].includes(app.status)) L.adjust(app, { pending: -app.days });
+    run('DELETE FROM leave_approvals WHERE application_id=?', app.id);
+    if (app.attachment) run('DELETE FROM stored_files WHERE name=?', app.attachment);
+    run('DELETE FROM leave_applications WHERE id=?', app.id);
+  });
+}
+
+router.post('/leave/:id/delete', requireRole('admin'), (req, res) => {
+  const app = get(`${APP_SQL} WHERE l.id=?`, req.params.id);
+  if (!app) { flash(req, 'err', 'Application not found.'); return res.redirect('/leave/approvals'); }
+  const reason = String(req.body.reason || '').trim();
+  if (!reason) { flash(req, 'err', 'A reason is required to delete a leave application.'); return res.redirect(`/leave/${app.id}`); }
+  removeApplication(app);
+  audit(req, 'leave_delete', 'leave', app.id, { employee: `${app.emp_code} ${app.name}`, type: app.type_name, from: app.from_date, to: app.to_date, days: app.days, status: app.status, reason });
+  flash(req, 'ok', `Leave application #${app.id} (${app.name}, ${app.type_name}) deleted${app.status === 'approved' ? ' and the balance restored' : ''}.`);
+  res.redirect('/leave/approvals?tab=all');
+});
+
+router.post('/leave/delete-selected', requireRole('admin'), (req, res) => {
+  const ids = [].concat(req.body.ids || []).map(Number).filter(Number.isInteger);
+  const reason = String(req.body.reason || '').trim();
+  const back = `/leave/approvals?tab=${encodeURIComponent(req.body.tab || 'all')}`;
+  if (!ids.length) { flash(req, 'err', 'Tick the applications you want to delete.'); return res.redirect(back); }
+  if (!reason) { flash(req, 'err', 'A reason is required to delete leave applications.'); return res.redirect(back); }
+  let n = 0;
+  for (const id of ids) {
+    const app = get(`${APP_SQL} WHERE l.id=?`, id);
+    if (!app) continue;
+    removeApplication(app);
+    audit(req, 'leave_delete', 'leave', app.id, { employee: `${app.emp_code} ${app.name}`, type: app.type_name, from: app.from_date, to: app.to_date, days: app.days, status: app.status, reason, bulk: true });
+    n++;
+  }
+  flash(req, 'ok', `${n} leave application${n === 1 ? '' : 's'} deleted (balances restored where leave had been approved).`);
+  res.redirect(back);
+});
+
 // ------------------------------------------------------------ cancel (restores balance per policy)
 router.post('/leave/:id/cancel', (req, res) => {
   const app = get(`${APP_SQL} WHERE l.id=?`, req.params.id);

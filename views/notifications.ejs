@@ -1,7 +1,11 @@
 <%- include('partials/head') %>
 <div class="row between" style="margin-bottom:1rem">
   <span class="mute"><%= rows.length %> notification(s)</span>
-  <form method="post" action="/notifications/read-all"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn alt sm" type="submit">Mark all as read</button></form>
+  <div class="row">
+    <form method="post" action="/notifications/read-all"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn alt sm" type="submit">Mark all as read</button></form>
+    <form method="post" action="/notifications/clear" data-confirm="Delete your read notifications?"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="scope" value="read"><button class="btn alt sm" type="submit">Delete read</button></form>
+    <form method="post" action="/notifications/clear" data-confirm="Delete ALL your notifications?"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="scope" value="all"><button class="btn danger sm" type="submit">Delete all</button></form>
+  </div>
 </div>
 <div class="card flat">
   <% if (!rows.length) { %><div class="empty">You have no notifications.</div><% } %>
@@ -11,8 +15,21 @@
         <td><%= n.is_read ? '' : '●' %></td>
         <td><a href="/notifications/<%= n.id %>/open"><b><%= n.title %></b></a><br><span class="mute"><%= n.body %></span></td>
         <td class="mute" style="white-space:nowrap"><%= T.fmtStamp(n.created_at) %></td>
+        <td class="num"><form method="post" action="/notifications/<%= n.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn alt sm" type="submit" aria-label="Delete this notification" title="Delete">✕</button></form></td>
       </tr>
     <% }) %>
   </table></div>
 </div>
+<% if (adminCounts) { %>
+<div class="card mt">
+  <h2>Administration: delete notification history for everyone</h2>
+  <p class="mute"><%= adminCounts.total %> notification(s) are stored in total (<%= adminCounts.read %> already read). This cannot be undone.</p>
+  <div class="row">
+    <form method="post" action="/notifications/admin-clear" data-confirm="Delete everyone's read notifications?"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="scope" value="read"><button class="btn alt sm" type="submit">Delete all read</button></form>
+    <form method="post" action="/notifications/admin-clear" class="row" data-confirm="Delete everyone's notifications older than the chosen number of days?"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="scope" value="older">
+      <span>older than</span><input type="number" name="days" min="1" max="3650" value="30" style="width:80px"><span>days</span><button class="btn alt sm" type="submit">Delete</button></form>
+    <form method="post" action="/notifications/admin-clear" data-confirm="Delete EVERY notification for EVERY user? This cannot be undone."><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="scope" value="all"><button class="btn danger sm" type="submit">Delete everyone's</button></form>
+  </div>
+</div>
+<% } %>
 <%- include('partials/foot') %>
