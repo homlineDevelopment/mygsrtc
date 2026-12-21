@@ -174,17 +174,22 @@ function ensureColumn(table, column, type) {
   } else drv.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type}`);
 }
 function migrate() {
-  if (get("SELECT 1 FROM settings WHERE key='schema_v2'")) return;
-  for (const c of ['office_lat', 'office_lng', 'office_acc']) ensureColumn('attendance_sessions', c, 'DOUBLE PRECISION');
-  ensureColumn('attendance_sessions', 'office_at', 'TEXT');
-  ensureColumn('attendance_punches', 'in_dist', 'INTEGER');
-  ensureColumn('attendance_punches', 'out_dist', 'INTEGER');
-  run("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_v2','1')");
+  if (!get("SELECT 1 FROM settings WHERE key='schema_v2'")) {
+    for (const c of ['office_lat', 'office_lng', 'office_acc']) ensureColumn('attendance_sessions', c, 'DOUBLE PRECISION');
+    ensureColumn('attendance_sessions', 'office_at', 'TEXT');
+    ensureColumn('attendance_punches', 'in_dist', 'INTEGER');
+    ensureColumn('attendance_punches', 'out_dist', 'INTEGER');
+    run("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_v2','1')");
+  }
+  if (!get("SELECT 1 FROM settings WHERE key='schema_v3'")) { // where each person scanned from
+    for (const c of ['in_lat', 'in_lng', 'out_lat', 'out_lng']) ensureColumn('attendance_punches', c, 'DOUBLE PRECISION');
+    run("INSERT OR IGNORE INTO settings(key,value) VALUES('schema_v3','1')");
+  }
 }
 
 // Fast path: nothing to do once seeded. Otherwise do it in one transaction holding a lock, so cold starts
 // that happen at the same moment cannot clash.
-if (!get("SELECT 1 FROM settings WHERE key='seeded_v1'") || !get("SELECT 1 FROM settings WHERE key='schema_v2'")) {
+if (!get("SELECT 1 FROM settings WHERE key='seeded_v1'") || !get("SELECT 1 FROM settings WHERE key='schema_v3'")) {
   tx(() => { drv.lockTx(); firstRun(); migrate(); });
 }
 

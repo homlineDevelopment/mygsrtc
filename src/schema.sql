@@ -242,7 +242,11 @@ CREATE TABLE IF NOT EXISTS attendance_punches (
   in_ip         TEXT,
   out_ip        TEXT,
   in_dist       INTEGER,
-  out_dist      INTEGER
+  out_dist      INTEGER,
+  in_lat        DOUBLE PRECISION,
+  in_lng        DOUBLE PRECISION,
+  out_lat       DOUBLE PRECISION,
+  out_lng       DOUBLE PRECISION
 );
 CREATE INDEX IF NOT EXISTS idx_punch_att ON attendance_punches(attendance_id);
 

@@ -152,7 +152,8 @@ class Client {
   const meenaId = dbm.get('SELECT id FROM employees WHERE email=?', 'meena@mygsrtc.local').id;
   const dist = dbm.get('SELECT in_dist FROM attendance_punches WHERE employee_id=? ORDER BY id DESC LIMIT 1', meenaId).in_dist;
   ok(dist >= 30 && dist <= 70, `distance stored (${dist} m), not the coordinates`);
-  ok(!Object.keys(dbm.get('SELECT * FROM attendance_punches WHERE employee_id=? LIMIT 1', meenaId)).some((k) => /lat|lng/.test(k)), 'staff coordinates are not stored');
+  const mp = dbm.get('SELECT in_lat,in_lng FROM attendance_punches WHERE employee_id=? ORDER BY id DESC LIMIT 1', meenaId);
+  ok(Math.abs(mp.in_lat - (OFFICE.lat + 0.00045)) < 1e-6 && Math.abs(mp.in_lng - OFFICE.lng) < 1e-6, 'scan position stored for the Administrator\'s view');
   L = await locate(ravi);
   r = await confirm(ravi, L.claim, { lat: OFFICE.lat + 0.02, lng: OFFICE.lng, acc: 10 }); ok(r.status === 400 && /m from the office screen/.test(r.t), 'about 2 km away -> rejected');
   r = await confirm(ravi, L.claim, { lat: OFFICE.lat, lng: OFFICE.lng, acc: 500 }); ok(r.status === 400 && /too imprecise/.test(r.t), 'very poor GPS accuracy -> rejected');
@@ -162,6 +163,10 @@ class Client {
   r = await confirm(ravi, stolen, { lat: OFFICE.lat, lng: OFFICE.lng, acc: 10 }); ok(r.status === 400 && /scan again/i.test(r.t), "someone else's claim rejected");
   r = await confirm(ravi, L.claim, { lat: OFFICE.lat + 0.0012, lng: OFFICE.lng, acc: 20 }); ok(r.status === 200 && /Checked in/.test(r.t), 'about 130 m away (inside 150 m) -> accepted');
   ok(!!dbm.get("SELECT 1 FROM audit_logs WHERE action='attendance_rejected' AND details LIKE '%location%'"), 'rejections are written to the audit log');
+  r = await admin.get('/');
+  ok(r.status === 200 && /Locations/.test(r.t) && /Office screen/.test(r.t) && /maps\?q=23\.0225/.test(r.t), 'admin dashboard shows the office screen location with a map link');
+  ok(/Meena Coordinator/.test(r.t) && /Ravi Accountant/.test(r.t) && /<svg class="locplot"/.test(r.t), 'dashboard lists where staff scanned from, with a plot');
+  r = await ad.get('/'); ok(!/Locations/.test(r.t), 'locations card is for Administration only');
   dbm.setSetting('location_check', '0');
   const dirLoc = await meena.get('/a/' + tok()); ok(/Too soon|Checked/.test(dirLoc.t), 'location check off -> scan records directly (no location step)');
   dbm.setSetting('location_check', '1');

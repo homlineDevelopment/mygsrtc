@@ -18,9 +18,10 @@ const STATUSES = ['Present', 'Half Day', 'Official Duty', 'Work From Home'];
 const showResult = (res, ok, title, message, extra = {}) => res.status(ok ? 200 : 400).render('scan-result', { title: 'Attendance', ok, heading: title, message, ...extra });
 
 // Records the punch and builds the reply. `dist` = metres from the office screen when the location check ran.
-function record(req, res, session, dist) {
+function record(req, res, session, geo) {
+  const dist = geo ? geo.dist : null;
   const u = req.user;
-  const r = punches.scan(u.employee_id, session.kind, req.ip, dist);
+  const r = punches.scan(u.employee_id, session.kind, req.ip, geo);
   if (!r.ok) return showResult(res, false, r.title, r.message);
   sheets.enqueue(r.id);
   audit(req, r.kind === 'in' ? 'attendance_checkin' : 'attendance_checkout', 'attendance', r.id, { time: r.now, late: !!r.late, early: !!(r.row && r.row.early), totalMinutes: r.total, distanceM: dist });
@@ -72,7 +73,7 @@ router.post('/a/confirm', (req, res) => {
     audit(req, 'attendance_rejected', 'attendance', null, { reason: 'location', code: c.code, distanceM: c.dist === undefined ? null : c.dist });
     return showResult(res, false, 'Location check failed', c.error);
   }
-  return record(req, res, session, c.dist);
+  return record(req, res, session, c.dist === null ? null : { dist: c.dist, lat: pos.lat, lng: pos.lng });
 });
 
 // The admin's QR screen reports where the office screen is (refreshed while the page is open).

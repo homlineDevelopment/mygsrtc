@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <div class="card scan" id="loc">
   <h2>Confirming your location</h2>
-  <p class="mute">To mark <b><%= kind === 'in' ? 'check-in' : kind === 'out' ? 'check-out' : 'attendance' %></b>, your phone must be near the office screen. Your exact position is not saved, only the distance.</p>
+  <p class="mute">To mark <b><%= kind === 'in' ? 'check-in' : kind === 'out' ? 'check-out' : 'attendance' %></b>, your phone must be near the office screen. Your position at the moment of the scan is saved with your attendance and is visible to Administration.</p>
 
   <div id="locBusy" class="notice">📍 Checking your location… tap <b>Allow</b> if your phone asks.</div>
   <div id="locMsg" class="alert err" hidden></div>

@@ -4,6 +4,7 @@ const T = require('../time');
 const att = require('../attendanceStatus');
 const leave = require('../leaveCalc');
 const qr = require('../qr');
+const locations = require('../locations');
 
 router.get('/', (req, res) => {
   const u = req.user;
@@ -46,6 +47,7 @@ router.get('/', (req, res) => {
     if (u.role === 'admin') {
       data.staffCount = get('SELECT COUNT(*) c FROM users WHERE status=\'active\'').c;
       data.session = qr.activeSession();
+      data.geo = locations.positions();
     }
     data.recent = all(
       `SELECT a.*, e.name, e.emp_code FROM attendance a JOIN employees e ON e.id=a.employee_id

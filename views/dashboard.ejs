@@ -63,6 +63,7 @@
         <a class="btn amber" href="/attendance/session"><%= session ? 'Open QR screen' : 'Start attendance' %></a>
       </div>
       <% } %>
+      <% if (typeof geo !== 'undefined') { %><%- include('partials/loc-card') %><% } %>
       <% if (typeof awaiting !== 'undefined') { %>
       <div class="card flat">
         <div class="row between" style="padding:1rem 1rem 0"><h2>Leave awaiting action</h2><a href="/leave/approvals">Open approvals</a></div>

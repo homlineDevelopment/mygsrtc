@@ -152,3 +152,6 @@ body.guest{background:linear-gradient(160deg,var(--navy),#0e2236)}
 .viewfinder{position:relative;width:100%;max-width:360px;aspect-ratio:1/1;margin:0 auto;border-radius:14px;overflow:hidden;background:#000}
 .viewfinder video{width:100%;height:100%;object-fit:cover}
 .viewfinder .frame{position:absolute;inset:14%;border:3px solid var(--amber);border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}
+
+/* location map */
+.locplot{width:100%;max-width:340px;height:auto;display:block;margin:0 auto}

@@ -36,8 +36,8 @@ Open port 3443 in Windows Firewall as well as 3000. Set `HTTPS_PORT=0` in `.env`
 
 Set `PUBLIC_BASE_URL` in `.env` if the auto-detected LAN address is wrong.
 **Same-location check** (Settings → on by default): the Administrator's QR screen shares its location, and a scan only counts if the
-phone is within the allowed distance (default 150 m). Staff phones are asked to share their location when they scan; only the
-distance is saved, never their coordinates. This needs HTTPS (the portal's secure address, or the Vercel URL). The QR screen should be
+phone is within the allowed distance (default 150 m). Staff phones are asked to share their location when they scan; the position at that moment (and the distance) is saved with the
+attendance record and shown to Administration on the dashboard (map and table). Positions are only collected at scan time, never tracked continuously. This needs HTTPS (the portal's secure address, or the Vercel URL). The QR screen should be
 a phone/tablet or a PC with good location accuracy. It is a strong deterrent, not a guarantee: phones with spoofed GPS can fool any
 browser-based check, and the rotating QR still has to be scanned from the screen. Administration can record approved off-site duty manually.
 

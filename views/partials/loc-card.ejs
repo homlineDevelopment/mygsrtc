@@ -1,0 +1,53 @@
+<% const k = (130) / geo.reach; const maps = (la, ln) => 'https://www.google.com/maps?q=' + la + ',' + ln; %>
+<div class="card">
+  <div class="row between"><h2 class="mb0">📍 Locations</h2><span class="mute">Check-in/out position, as of the latest scan today</span></div>
+
+  <div class="grid g2 mt" style="align-items:start">
+    <div>
+      <svg class="locplot" viewBox="0 0 300 300" role="img" aria-label="Plot of the office screen and where staff scanned from">
+        <rect x="0" y="0" width="300" height="300" rx="12" fill="#f6f9fc" stroke="#dde4ec"/>
+        <% if (geo.office || geo.people.length) { %>
+          <circle cx="150" cy="150" r="<%= (geo.radius * k).toFixed(1) %>" fill="rgba(27,127,75,.08)" stroke="#1b7f4b" stroke-dasharray="5 4"/>
+          <line x1="150" y1="14" x2="150" y2="286" stroke="#e1e8ef"/><line x1="14" y1="150" x2="286" y2="150" stroke="#e1e8ef"/>
+          <text x="150" y="12" text-anchor="middle" font-size="9" fill="#66758a">N</text>
+          <% if (geo.office) { %><rect x="142" y="142" width="16" height="16" rx="3" fill="#17324d"/><text x="150" y="154" text-anchor="middle" font-size="10" fill="#fff">⌂</text><% } %>
+          <% geo.people.forEach((p) => { const inside = p.dist !== null && p.dist !== undefined ? p.dist <= geo.radius : true; %>
+            <circle cx="<%= (150 + p.dx * k).toFixed(1) %>" cy="<%= (150 - p.dy * k).toFixed(1) %>" r="7" fill="<%= inside ? '#1b7f4b' : '#b3261e' %>" stroke="#fff" stroke-width="2"><title><%= p.name %> – <%= p.kind %> <%= T.fmtTime(p.time) %><%= p.dist !== null && p.dist !== undefined ? ' – ' + p.dist + ' m' : '' %></title></circle>
+            <text x="<%= (150 + p.dx * k).toFixed(1) %>" y="<%= (154 - p.dy * k).toFixed(1) %>" text-anchor="middle" font-size="8" font-weight="700" fill="#fff"><%= p.name.trim()[0].toUpperCase() %></text>
+          <% }) %>
+        <% } else { %>
+          <text x="150" y="150" text-anchor="middle" font-size="12" fill="#66758a">No positions yet</text>
+        <% } %>
+      </svg>
+      <div class="legend"><span><span class="dotk" style="background:#17324d"></span>Office screen</span><span><span class="dotk" style="background:#1b7f4b"></span>Within <%= geo.radius %> m</span><span><span class="dotk" style="background:#b3261e"></span>Outside</span></div>
+    </div>
+
+    <div>
+      <h3>Office screen (Administrator)</h3>
+      <% if (geo.office) { %>
+        <p><b><%= geo.office.lat.toFixed(5) %>, <%= geo.office.lng.toFixed(5) %></b>
+          <% if (geo.office.acc) { %><small class="mute">· accuracy about <%= Math.round(geo.office.acc) %> m</small><% } %><br>
+          <small class="mute">Updated <%= T.fmtStamp(geo.office.at) %></small>
+          · <a href="<%= maps(geo.office.lat, geo.office.lng) %>" target="_blank" rel="noopener">Open in Maps</a></p>
+      <% } else if (geo.session) { %>
+        <p class="mute">The session is running but this screen has not shared its location yet. Open <a href="/attendance/session">Attendance QR</a> and allow location.</p>
+      <% } else { %>
+        <p class="mute">No attendance session is running. Start one from <a href="/attendance/session">Attendance QR</a>; that screen then shares its location.</p>
+      <% } %>
+      <% if (!geo.locationOn) { %><p class="notice">The location check is switched off in Settings, so scan positions are not collected.</p><% } %>
+    </div>
+  </div>
+
+  <h3 class="mt">Where staff scanned from today</h3>
+  <% if (!geo.people.length) { %><p class="mute">No located scans yet today.</p><% } else { %>
+  <div class="tbl-wrap"><table>
+    <tr><th>Staff</th><th>Last scan</th><th class="num">Distance</th><th>Position</th></tr>
+    <% geo.people.forEach((p) => { const inside = p.dist === null || p.dist === undefined ? true : p.dist <= geo.radius; %>
+      <tr><td><%= p.name %> <small class="mute"><%= p.emp_code %></small></td>
+        <td><%= p.kind %> · <%= T.fmtTime(p.time) %></td>
+        <td class="num"><% if (p.dist !== null && p.dist !== undefined) { %><span class="badge <%= inside ? 'b-ok' : 'b-err' %>"><%= p.dist %> m</span><% } %></td>
+        <td><small><%= p.lat.toFixed(5) %>, <%= p.lng.toFixed(5) %></small> · <a href="<%= maps(p.lat, p.lng) %>" target="_blank" rel="noopener">Map</a></td></tr>
+    <% }) %>
+  </table></div>
+  <% } %>
+</div>
