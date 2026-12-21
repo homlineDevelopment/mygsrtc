@@ -5,7 +5,7 @@ const { get, all, run, tx, nextEmpCode, ensureBalances } = require('../db');
 const { requireRole } = require('../auth');
 const { audit } = require('../audit');
 const { notify } = require('../notify');
-const { photoUpload, docUpload, safeUpload, lists, flash } = require('../util');
+const { photoUpload, docUpload, safeUpload, storeFile, lists, flash } = require('../util');
 const leave = require('../leaveCalc');
 const att = require('../attendanceStatus');
 const T = require('../time');
@@ -72,7 +72,7 @@ router.post('/staff', requireRole('admin'), safeUpload(photoUpload, 'photo'), (r
     const r = run(
       `INSERT INTO employees(emp_code,name,photo,mobile,email,department_id,designation_id,doj,dob,gender,employment_type,reporting_officer_id,address,emergency_contact,track_attendance,created_at,updated_at)
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      nextEmpCode(), clean(b.name), req.file ? req.file.filename : null, clean(b.mobile), clean(b.email),
+      nextEmpCode(), clean(b.name), req.file ? storeFile(req.file) : null, clean(b.mobile), clean(b.email),
       Number(b.department_id) || null, Number(b.designation_id) || null, clean(b.doj), clean(b.dob), clean(b.gender),
       TYPES.includes(b.employment_type) ? b.employment_type : 'Full-time', Number(b.reporting_officer_id) || null,
       clean(b.address), clean(b.emergency_contact), b.track_attendance === '0' ? 0 : 1, now, now);
@@ -142,7 +142,7 @@ router.post('/staff/:id', safeUpload(photoUpload, 'photo'), (req, res) => {
     if (mobile && !/^[0-9+\-\s]{7,15}$/.test(mobile)) { flash(req, 'err', 'Mobile number looks invalid.'); return res.redirect(`/staff/${id}`); }
     if (mobile && get('SELECT 1 FROM employees WHERE mobile=? AND id<>?', mobile, id)) { flash(req, 'err', 'That mobile number is already in use.'); return res.redirect(`/staff/${id}`); }
     run('UPDATE employees SET mobile=?,address=?,emergency_contact=?,photo=COALESCE(?,photo),updated_at=? WHERE id=?',
-      mobile, clean(b.address), clean(b.emergency_contact), req.file ? req.file.filename : null, T.stamp(), id);
+      mobile, clean(b.address), clean(b.emergency_contact), req.file ? storeFile(req.file) : null, T.stamp(), id);
     audit(req, 'profile_update', 'employee', id, {});
     flash(req, req.uploadError ? 'err' : 'ok', req.uploadError || 'Profile updated.');
     return res.redirect(`/staff/${id}`);
@@ -159,7 +159,7 @@ router.post('/staff/:id', safeUpload(photoUpload, 'photo'), (req, res) => {
       clean(b.name), clean(b.mobile), clean(b.email), Number(b.department_id) || null, Number(b.designation_id) || null,
       clean(b.doj), clean(b.dob), clean(b.gender), TYPES.includes(b.employment_type) ? b.employment_type : 'Full-time',
       Number(b.reporting_officer_id) === id ? null : Number(b.reporting_officer_id) || null,
-      clean(b.address), clean(b.emergency_contact), b.track_attendance === '0' ? 0 : 1, req.file ? req.file.filename : null, T.stamp(), id);
+      clean(b.address), clean(b.emergency_contact), b.track_attendance === '0' ? 0 : 1, req.file ? storeFile(req.file) : null, T.stamp(), id);
     run('UPDATE users SET role=? WHERE employee_id=?', b.role, id);
   });
   audit(req, 'staff_update', 'employee', id, { name: b.name, role: b.role });
@@ -194,7 +194,7 @@ router.post('/staff/:id/docs', requireRole('admin'), safeUpload(docUpload, 'file
   const id = Number(req.params.id);
   if (req.uploadError || !req.file) { flash(req, 'err', req.uploadError || 'Choose a file to upload.'); return res.redirect(`/staff/${id}`); }
   run('INSERT INTO employee_documents(employee_id,title,file,original_name,uploaded_by,created_at) VALUES(?,?,?,?,?,?)',
-    id, clean(req.body.title) || req.file.originalname, req.file.filename, req.file.originalname, req.user.id, T.stamp());
+    id, clean(req.body.title) || req.file.originalname, storeFile(req.file), req.file.originalname, req.user.id, T.stamp());
   audit(req, 'document_upload', 'employee', id, { file: req.file.originalname });
   notify(get('SELECT id FROM users WHERE employee_id=?', id).id, 'A document was added to your records', req.body.title || '', `/staff/${id}`);
   flash(req, 'ok', 'Document uploaded.');

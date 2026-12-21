@@ -1,0 +1,145 @@
+// End-to-end smoke test. Boots the whole app in-process on an in-memory Postgres (PGlite) with demo data,
+// then drives it over HTTP. Run:  node scripts/smoke.js
+process.env.DB_DRIVER = 'pglite';
+delete process.env.PGLITE_DIR; delete process.env.DATABASE_URL; delete process.env.POSTGRES_URL;
+process.env.ADMIN_PASSWORD = 'Admin@12345';
+process.env.SESSION_SECRET = 'smoke-test-secret';
+
+const T = require('../src/time');
+const dbm = require('../src/db');
+const qr = require('../src/qr');
+const punches = require('../src/punches');
+const app = require('../src/app');
+require('./seed-demo').seed();
+
+let pass = 0, fail = 0;
+const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+
+class Client {
+  constructor(base) { this.base = base; this.jar = {}; this.csrf = ''; }
+  async req(method, p, body, opts = {}) {
+    const headers = { Cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') };
+    let b = body;
+    if (body && !(body instanceof FormData)) {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      const u = new URLSearchParams({ _csrf: this.csrf });
+      for (const [k, v] of Object.entries(body)) Array.isArray(v) ? v.forEach((x) => u.append(k, x)) : u.append(k, v);
+      b = u.toString();
+    }
+    const r = await fetch(this.base + p, { method, headers, body: b, redirect: 'manual' });
+    for (const c of r.headers.getSetCookie()) { const [kv] = c.split(';'); const i = kv.indexOf('='); this.jar[kv.slice(0, i)] = kv.slice(i + 1); }
+    const type = r.headers.get('content-type') || '';
+    const buf = Buffer.from(await r.arrayBuffer());
+    const t = /text|json/.test(type) ? buf.toString('utf8') : '';
+    const m = /name="_csrf" value="([a-f0-9]+)"/.exec(t) || /data-csrf="([a-f0-9]+)"/.exec(t);
+    if (m) this.csrf = m[1];
+    return { status: r.status, loc: r.headers.get('location'), t, type, buf };
+  }
+  get(p) { return this.req('GET', p); }
+  post(p, b) { return this.req('POST', p, b || {}); }
+  async login(id, pw) { await this.get('/login'); const r = await this.post('/login', { identifier: id, password: pw }); await this.get('/'); return r; }
+}
+
+(async () => {
+  const server = app.listen(0);
+  const base = `http://localhost:${server.address().port}`;
+  const C = () => new Client(base);
+
+  // ---------- admin
+  const admin = C();
+  let r = await admin.login('admin@mygsrtc.local', 'Admin@12345');
+  ok(r.status === 302 && r.loc === '/account/password', 'admin first login forces password change');
+  await admin.get('/account/password');
+  r = await admin.post('/account/password', { current: 'Admin@12345', next: 'Admin@54321x', confirm: 'Admin@54321x' });
+  ok(r.status === 302 && r.loc === '/', 'admin changed password');
+  for (const p of ['/', '/staff', '/staff?q=ravi', '/staff/new', '/staff/1', '/staff/4', '/attendance', '/attendance/session', '/attendance/manual', '/corrections', '/leave/approvals', '/leave/approvals?tab=all', '/leave', '/leave/apply', '/calendar', '/calendar?view=week', '/calendar?view=day', '/announcements', '/reports', '/settings', '/audit', '/audit?q=login', '/directory', '/directory?q=a', '/notifications', '/idcard', '/scan']) {
+    r = await admin.get(p); ok(r.status === 200, `admin GET ${p} -> ${r.status}`);
+    if (r.status !== 200) console.log('     ', (/<p>([^<]*)<\/p>/.exec(r.t) || [])[1]);
+  }
+
+  // ---------- QR + multiple punches
+  const kiran = C(); await kiran.login('kiran@mygsrtc.local', 'Demo@12345');
+  const sid = qr.startSession('both', 1);
+  const tok = () => qr.currentToken(qr.activeSession()).token;
+  r = await kiran.get('/a/bogus'); ok(r.status === 400, 'bogus QR token rejected');
+  r = await kiran.get('/a/' + tok()); ok(/Checked in/.test(r.t), 'scan 1 = check-in');
+  r = await kiran.get('/a/' + tok()); ok(/Too soon/.test(r.t), 'immediate re-scan blocked');
+  const emp = dbm.get('SELECT id FROM employees WHERE email=?', 'kiran@mygsrtc.local').id;
+  const attId = () => dbm.get('SELECT * FROM attendance WHERE employee_id=? AND date=?', emp, T.today());
+  const last = () => dbm.get('SELECT id FROM attendance_punches WHERE employee_id=? ORDER BY id DESC LIMIT 1', emp).id;
+  const set = (col, val) => { dbm.run(`UPDATE attendance_punches SET ${col}=? WHERE id=?`, val, last()); punches.recompute(attId().id); };
+  const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`;
+  const base0 = Math.max(0, T.mins(T.nowTime()) - 300);
+  set('in_time', hm(base0));
+  r = await kiran.get('/a/' + tok()); ok(/Checked out/.test(r.t), 'scan 2 = check-out'); set('out_time', hm(base0 + 60));
+  r = await kiran.get('/a/' + tok()); ok(/Welcome back/.test(r.t), 'scan 3 = check-in again'); set('in_time', hm(base0 + 90));
+  r = await kiran.get('/a/' + tok()); ok(/Checked out/.test(r.t), 'scan 4 = check-out again'); set('out_time', hm(base0 + 180));
+  const a = attId(); ok(a.total_minutes === 150, `total = 60 + 90 = 150 min (got ${a.total_minutes})`);
+  ok(typeof a.total_minutes === 'number' && typeof a.late === 'number', 'integer columns come back as numbers');
+  const ad = C(); await ad.login('ad@mygsrtc.local', 'Demo@12345');
+  r = await ad.get('/attendance'); ok(r.status === 200 && /2h 30m/.test(r.t), 'attendance dashboard shows 2h 30m');
+  r = await kiran.get('/scan'); ok(r.status === 200 && /Total worked/.test(r.t), 'scan page shows status');
+  ok(dbm.get('SELECT COUNT(*) c FROM sheet_sync_queue WHERE done=0').c > 0, 'sheet sync queue filled (no URL configured here)');
+
+  // ---------- leave workflow
+  const ravi = C(); await ravi.login('ravi@mygsrtc.local', 'Demo@12345');
+  const dir = C(); await dir.login('director@mygsrtc.local', 'Demo@12345');
+  const d = new Date(); d.setUTCDate(d.getUTCDate() + 15); const d2 = new Date(d); d2.setUTCDate(d2.getUTCDate() + 2);
+  const iso = (x) => x.toISOString().slice(0, 10);
+  r = await ravi.post('/leave/apply', { leave_type_id: '1', from_date: iso(d), to_date: iso(d2), reason: 'Family function' });
+  ok(r.status === 302 && /\/leave\/\d+/.test(r.loc), 'leave applied');
+  const lid = r.loc.split('/').pop();
+  const st = () => dbm.get('SELECT status FROM leave_applications WHERE id=?', lid).status;
+  const yr = Number(iso(d).slice(0, 4));
+  const bal = () => dbm.get('SELECT used,pending FROM leave_balances WHERE employee_id=? AND leave_type_id=1 AND year=?', dbm.get('SELECT id FROM employees WHERE email=?', 'ravi@mygsrtc.local').id, yr);
+  ok(bal().pending === 3, 'balance shows 3 pending');
+  await ad.get('/leave/' + lid);
+  await ad.post(`/leave/${lid}/action`, { action: 'approve', remarks: 'ok' }); ok(st() === 'ad_approved', 'Assistant Director recommends');
+  await dir.get('/leave/' + lid);
+  await dir.post(`/leave/${lid}/action`, { action: 'approve', remarks: 'final' }); ok(st() === 'approved', 'Director gives final approval');
+  ok(bal().used === 3 && bal().pending === 0, 'balance deducted only after final approval');
+  const meena = C(); await meena.login('meena@mygsrtc.local', 'Demo@12345');
+  r = await meena.get('/calendar?date=' + iso(d)); ok(/Ravi Accountant \u2013 on leave/.test(r.t) && !/Family function/.test(r.t), 'calendar shows leave without the reason');
+  r = await meena.get('/leave/' + lid); ok(r.status === 403, 'colleague cannot open leave detail');
+  await ravi.get('/leave');
+  await ravi.post(`/leave/${lid}/cancel`, {}); ok(st() === 'cancelled' && bal().used === 0, 'cancel restores balance');
+
+  // ---------- multipart upload (photo) + private file access + ID card
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const fd = new FormData();
+  fd.append('mobile', '9876543210'); fd.append('emergency_contact', 'Mother'); fd.append('address', 'Ahmedabad');
+  fd.append('photo', new Blob([png], { type: 'image/png' }), 'me.png');
+  await ravi.get('/staff/4');
+  const raviId = dbm.get('SELECT id FROM employees WHERE email=?', 'ravi@mygsrtc.local').id;
+  r = await ravi.req('POST', `/staff/${raviId}?_csrf=${ravi.csrf}`, fd); ok(r.status === 302, 'profile with photo saved (multipart)');
+  const photo = dbm.get('SELECT photo FROM employees WHERE id=?', raviId).photo;
+  ok(!!photo && !!dbm.get('SELECT 1 FROM stored_files WHERE name=?', photo), 'photo stored in the database');
+  r = await ravi.get('/files/' + photo); ok(r.status === 200 && /image\/png/.test(r.type) && r.buf.length === png.length, 'photo served back intact');
+  r = await ravi.get('/idcard-pdf'); ok(r.status === 200 && /pdf/.test(r.type) && r.buf.slice(0, 4).toString() === '%PDF', 'ID card PDF with photo');
+  const fd2 = new FormData();
+  fd2.append('leave_type_id', '1'); fd2.append('from_date', iso(d)); fd2.append('to_date', iso(d)); fd2.append('reason', 'attach test');
+  fd2.append('attachment', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'note.pdf');
+  r = await ravi.req('POST', `/leave/apply?_csrf=${ravi.csrf}`, fd2); ok(r.status === 302, 'leave with attachment (multipart)');
+  const att = dbm.get('SELECT attachment FROM leave_applications ORDER BY id DESC LIMIT 1').attachment;
+  r = await meena.get('/files/' + att); ok(r.status === 403, 'colleague cannot open someone else\'s attachment');
+  r = await ravi.get('/files/' + att); ok(r.status === 200 && /pdf/.test(r.type), 'owner can open own attachment');
+  r = await ravi.req('POST', '/leave/apply', fd2); ok(r.status === 403, 'multipart without CSRF token rejected');
+
+  // ---------- reports & access control
+  for (const [p, t] of [['/reports/register', 'text/html'], ['/reports/register?format=xlsx', 'sheet'], ['/reports/register?format=pdf', 'pdf'], ['/reports/daily?format=pdf', 'pdf'], ['/reports/yearly?format=xlsx', 'sheet'], ['/reports/leavebalance?format=pdf', 'pdf'], ['/reports/leaveregister?format=xlsx', 'sheet'], ['/reports/exceptions?type=missing&format=xlsx', 'sheet']]) {
+    r = await admin.get(p); ok(r.status === 200 && r.type.includes(t), `report ${p}`);
+  }
+  r = await ad.get('/reports/register?format=xlsx'); ok(r.status === 403, 'AD export blocked by default permission');
+  for (const p of ['/staff', '/settings', '/audit', '/attendance/session', '/leave/approvals']) { r = await ravi.get(p); ok(r.status === 403, `staff blocked from ${p}`); }
+  await admin.post('/staff/6/status', { status: 'inactive' });
+  const g = C(); r = await g.login('kiran@mygsrtc.local', 'Demo@12345'); ok(r.status === 401, 'inactive user cannot log in');
+  await admin.post('/settings/general', { org_name: 'My GSRTC', tagline: 'T', office_start: '09:30', office_end: '18:00', grace_minutes: '10', half_day_hours: '4', working_days: ['1', '2', '3', '4', '5', '6'], qr_refresh_seconds: '45', approval_mode: 'either', allowed_ip_prefixes: '' });
+  ok(dbm.setting('approval_mode') === 'either' && dbm.setting('office_start') === '09:30', 'settings saved');
+  r = await admin.post('/announcements', { title: 'Hello', body: 'Test', department_id: '' }); ok(r.status === 302, 'announcement posted');
+  r = await admin.post('/calendar', { title: 'Holiday X', type: 'holiday', start_date: iso(d), end_date: '', notify: '1' }); ok(r.status === 302, 'calendar entry added');
+  r = await admin.get('/audit'); ok(/attendance_checkin/.test(r.t), 'audit log has check-in');
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  server.close();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error('ERR', e); process.exit(1); });

@@ -3,7 +3,7 @@ const { get, all, run, tx, setting } = require('../db');
 const { requireRole } = require('../auth');
 const { audit } = require('../audit');
 const { notify, notifyRole } = require('../notify');
-const { docUpload, safeUpload, flash } = require('../util');
+const { docUpload, safeUpload, storeFile, flash } = require('../util');
 const L = require('../leaveCalc');
 const T = require('../time');
 
@@ -105,7 +105,7 @@ router.post('/leave/apply', safeUpload(docUpload, 'attachment'), (req, res) => {
   const id = tx(() => {
     const r = run(`INSERT INTO leave_applications(employee_id,leave_type_id,from_date,to_date,half_day,days,reason,attachment,attachment_name,status,created_at,updated_at)
                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-      req.user.employee_id, type.id, b.from_date, b.to_date, half, days, reason, req.file ? req.file.filename : null, req.file ? req.file.originalname : null, status, T.stamp(), T.stamp());
+      req.user.employee_id, type.id, b.from_date, b.to_date, half, days, reason, req.file ? storeFile(req.file) : null, req.file ? req.file.originalname : null, status, T.stamp(), T.stamp());
     const appId = Number(r.lastInsertRowid);
     L.adjust({ employee_id: req.user.employee_id, leave_type_id: type.id, from_date: b.from_date }, { pending: days });
     run('INSERT INTO leave_approvals(application_id,user_id,level,action,remarks,created_at) VALUES(?,?,?,?,?,?)', appId, req.user.id, 0, 'submitted', null, T.stamp());

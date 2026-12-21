@@ -94,7 +94,7 @@
   <form method="post" action="/staff/<%= emp.id %>/docs" enctype="multipart/form-data" class="filters mt">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="grow"><label>Title</label><input name="title" placeholder="e.g. Appointment letter"></div>
-    <div><label>File (PDF / image / Word, ≤ 8 MB)</label><input type="file" name="file" required></div>
+    <div><label>File (PDF / image / Word, ≤ 4 MB)</label><input type="file" name="file" required></div>
     <button class="btn" type="submit">Upload</button>
   </form>
   <% } %>

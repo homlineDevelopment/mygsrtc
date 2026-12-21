@@ -3,7 +3,7 @@ const session = require('express-session');
 const { get, run, hasPerm } = require('./db');
 
 // ---- SQLite-backed session store
-class SqliteStore extends session.Store {
+class DbStore extends session.Store {
   get(sid, cb) {
     try {
       const r = get('SELECT sess,expires FROM sessions WHERE sid=?', sid);
@@ -21,7 +21,7 @@ class SqliteStore extends session.Store {
   destroy(sid, cb) { try { run('DELETE FROM sessions WHERE sid=?', sid); cb && cb(null); } catch (e) { cb && cb(e); } }
   touch(sid, sess, cb) { this.set(sid, sess, cb); }
 }
-setInterval(() => { try { run('DELETE FROM sessions WHERE expires < ?', Date.now()); } catch { /* ignore */ } }, 3600000).unref();
+if (!process.env.VERCEL) setInterval(() => { try { run('DELETE FROM sessions WHERE expires < ?', Date.now()); } catch { /* ignore */ } }, 3600000).unref();
 
 const ROLE_LABEL = { admin: 'Administration', director: 'Director', asst_director: 'Assistant Director', staff: 'Staff' };
 
@@ -96,4 +96,4 @@ function recordFailure(req, id) {
 }
 function clearFailures(req, id) { attempts.delete(throttleKey(req, id)); }
 
-module.exports = { SqliteStore, loadUser, csrf, requireLogin, requireRole, requirePerm, tooManyAttempts, recordFailure, clearFailures, ROLE_LABEL };
+module.exports = { DbStore, loadUser, csrf, requireLogin, requireRole, requirePerm, tooManyAttempts, recordFailure, clearFailures, ROLE_LABEL };

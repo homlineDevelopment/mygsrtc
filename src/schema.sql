@@ -75,8 +75,8 @@ CREATE TABLE IF NOT EXISTS attendance_sessions (
 CREATE TABLE IF NOT EXISTS attendance_qr_tokens (
   token      TEXT PRIMARY KEY,
   session_id INTEGER NOT NULL REFERENCES attendance_sessions(id),
-  issued_at  INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
+  issued_at  BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tokens_session ON attendance_qr_tokens(session_id, issued_at);
 
@@ -214,7 +214,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE TABLE IF NOT EXISTS sessions (
   sid     TEXT PRIMARY KEY,
   sess    TEXT NOT NULL,
-  expires INTEGER NOT NULL
+  expires BIGINT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS sheet_sync_queue (
@@ -239,3 +239,12 @@ CREATE TABLE IF NOT EXISTS attendance_punches (
   out_ip        TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_punch_att ON attendance_punches(attendance_id);
+
+-- Uploaded files (photos, documents, leave attachments) live in the database: Vercel has no persistent disk.
+CREATE TABLE IF NOT EXISTS stored_files (
+  name       TEXT PRIMARY KEY,
+  mime       TEXT,
+  size       INTEGER,
+  data       BLOB NOT NULL,
+  created_at TEXT
+);

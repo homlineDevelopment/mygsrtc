@@ -43,10 +43,16 @@ router.get('/idcard-pdf{/:id}', async (req, res) => {
   doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(15).text(org, 56, 24, { width: W - 64 });
   doc.font('Helvetica').fontSize(7.5).fillColor('#cfe0f2').text('STAFF IDENTITY CARD', 56, 46);
   // photo
-  const photoPath = e.photo ? path.join(UPLOAD_DIR, path.basename(e.photo)) : null;
+  // Photo: stored in the database (older local installs may still have it on disk)
+  let photo = null;
+  if (e.photo && /\.(jpe?g|png)$/i.test(e.photo)) {
+    const row = get('SELECT data FROM stored_files WHERE name=?', e.photo);
+    if (row) photo = Buffer.from(row.data);
+    else { const f = path.join(UPLOAD_DIR, path.basename(e.photo)); if (fs.existsSync(f)) photo = fs.readFileSync(f); }
+  }
   doc.roundedRect(W / 2 - 45, 88, 90, 108, 6).lineWidth(1.5).stroke('#17324D');
-  if (photoPath && fs.existsSync(photoPath) && /\.(jpe?g|png)$/i.test(photoPath)) {
-    try { doc.image(photoPath, W / 2 - 43, 90, { fit: [86, 104], align: 'center', valign: 'center' }); } catch { /* unsupported image: leave blank */ }
+  if (photo) {
+    try { doc.image(photo, W / 2 - 43, 90, { fit: [86, 104], align: 'center', valign: 'center' }); } catch { /* unsupported image: leave blank */ }
   } else {
     doc.fillColor('#c9d3de').font('Helvetica-Bold').fontSize(36).text((e.name || '?').trim()[0].toUpperCase(), W / 2 - 45, 122, { width: 90, align: 'center' });
   }

@@ -1,16 +1,14 @@
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
-const { get, all } = require('./db');
+const { get, all, run } = require('./db');
+const T = require('./time');
 
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads');
 
 function makeUpload({ kinds, maxMb }) {
   return multer({
-    storage: multer.diskStorage({
-      destination: UPLOAD_DIR,
-      filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + path.extname(file.originalname).toLowerCase()),
-    }),
+    storage: multer.memoryStorage(), // files are saved into the database (Vercel has no persistent disk)
     limits: { fileSize: maxMb * 1024 * 1024, files: 1 },
     fileFilter: (req, file, cb) => {
       const ext = path.extname(file.originalname).toLowerCase();
@@ -18,8 +16,16 @@ function makeUpload({ kinds, maxMb }) {
     },
   });
 }
+const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.pdf': 'application/pdf', '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+// Saves an uploaded file in the database and returns its generated name. The type is taken from the extension, never from the client.
+function storeFile(file) {
+  const ext = path.extname(file.originalname).toLowerCase();
+  const name = crypto.randomBytes(16).toString('hex') + ext;
+  run('INSERT INTO stored_files(name,mime,size,data,created_at) VALUES(?,?,?,?,?)', name, MIME[ext] || 'application/octet-stream', file.size, file.buffer, T.stamp());
+  return name;
+}
 const photoUpload = makeUpload({ kinds: ['.jpg', '.jpeg', '.png', '.webp'], maxMb: 3 });
-const docUpload = makeUpload({ kinds: ['.pdf', '.jpg', '.jpeg', '.png', '.doc', '.docx'], maxMb: 8 });
+const docUpload = makeUpload({ kinds: ['.pdf', '.jpg', '.jpeg', '.png', '.doc', '.docx'], maxMb: 4 });
 
 // Wrap a multer middleware so upload errors become flash messages instead of crashes.
 const safeUpload = (mw, field) => (req, res, next) => mw.single(field)(req, res, (err) => {
@@ -46,4 +52,4 @@ function lists() {
 
 function flash(req, type, msg) { req.session.flash = { type, msg }; }
 
-module.exports = { UPLOAD_DIR, photoUpload, docUpload, safeUpload, canSeeAll, visibleEmployeeIds, dateParam, lists, flash };
+module.exports = { UPLOAD_DIR, MIME, storeFile, photoUpload, docUpload, safeUpload, canSeeAll, visibleEmployeeIds, dateParam, lists, flash };

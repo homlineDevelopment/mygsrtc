@@ -3,6 +3,10 @@
 const { get, all, run, setting } = require('./db');
 const T = require('./time');
 const punchLib = require('./punches');
+let waitUntil = null;
+try { ({ waitUntil } = require('@vercel/functions')); } catch { /* not on Vercel */ }
+// On serverless the function may freeze once the response is sent, so keep it alive until the sheet send finishes.
+const background = (p) => { const q = p.catch(() => {}); if (process.env.VERCEL && waitUntil) waitUntil(q); };
 
 function config() {
   return {
@@ -47,7 +51,7 @@ async function post(payload) {
 
 function enqueue(attId) {
   run('INSERT INTO sheet_sync_queue(attendance_id,created_at) VALUES(?,?)', attId, T.stamp());
-  setImmediate(() => flush().catch(() => {}));
+  background(flush());
 }
 
 let flushing = false;
@@ -95,7 +99,7 @@ async function test() { return post({ action: 'ping' }); }
 function requeueMonth(ym) {
   const rows = all('SELECT id FROM attendance WHERE date LIKE ?', ym + '%');
   for (const r of rows) run('INSERT INTO sheet_sync_queue(attendance_id,created_at) VALUES(?,?)', r.id, T.stamp());
-  setImmediate(() => flush().catch(() => {}));
+  background(flush());
   return rows.length;
 }
 

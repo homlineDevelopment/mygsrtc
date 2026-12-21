@@ -52,6 +52,21 @@ If Google can't be reached, records wait in a queue and are retried every 2 minu
 "Anyone" access only means the URL is reachable; every request must carry your secret or it is refused.
 Keep the URL and secret private.
 
+## Deploy to Vercel (cloud)
+
+The same code runs on Vercel with a hosted Postgres instead of the local database file:
+
+1. Push this repo to GitHub and import it in Vercel (framework: *Other*, no build command).
+2. In the Vercel project: **Storage → Create → Neon (Postgres)** and connect it to the project. This adds `DATABASE_URL` for you.
+3. Add these Environment Variables (copy `.env.example`): `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `TZ_NAME`,
+   `SHEETS_WEBHOOK_URL`, `SHEETS_SECRET`.
+4. Deploy. On first start the app creates its tables and the Administrator account.
+
+Notes: uploads (photos, documents, leave attachments) are stored inside the database and are limited to 4 MB
+(Vercel's request limit). Attendance is still copied to your Google Sheet by the Apps Script. If Google can't be
+reached the record waits in the queue and is sent with the next scan, or use *Attendance → Resend month*.
+Run `npm test` to check the whole app against an in-memory Postgres.
+
 ## Roles (set per person; Designation is just a job title)
 
 | | Administration | Director | Asst. Director | Staff |

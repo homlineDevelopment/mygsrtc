@@ -23,6 +23,7 @@ router.post('/login', (req, res) => {
   if (!ok) { A.recordFailure(req, ident); return fail('Incorrect login details.'); }
   if (u.status !== 'active') return fail('This account is not active. Please contact Administration.');
   A.clearFailures(req, ident);
+  try { run('DELETE FROM sessions WHERE expires < ?', Date.now()); } catch { /* ignore */ }
   const returnTo = req.session.returnTo;
   req.session.regenerate((err) => {
     if (err) return fail('Could not start a session. Please try again.');

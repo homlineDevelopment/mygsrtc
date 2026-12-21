@@ -1,34 +1,17 @@
-const fs = require('fs');
-const path = require('path');
-const { DatabaseSync } = require('node:sqlite');
 const bcrypt = require('bcryptjs');
 const T = require('./time');
+const { createDriver } = require('./driver');
 
-const dataDir = path.join(__dirname, '..', 'data');
-fs.mkdirSync(dataDir, { recursive: true });
-fs.mkdirSync(path.join(__dirname, '..', 'uploads'), { recursive: true });
+const drv = createDriver();
+const { get, all, run, tx } = drv;
+const IS_PG = drv.dialect === 'pg';
 
-const db = new DatabaseSync(path.join(dataDir, 'hrms.db'));
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
-
-// Small helpers around node:sqlite
-const get = (sql, ...p) => db.prepare(sql).get(...p);
-const all = (sql, ...p) => db.prepare(sql).all(...p);
-const run = (sql, ...p) => db.prepare(sql).run(...p);
-function tx(fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try { const r = fn(); db.exec('COMMIT'); return r; }
-  catch (e) { db.exec('ROLLBACK'); throw e; }
-}
-
-
-// Migration: allow attendance_sessions.kind = 'both' (older databases only allowed 'in' / 'out').
-{
+// One-time upgrades for local SQLite databases created by older versions of the app.
+if (drv.dialect === 'sqlite') {
   const row = get("SELECT sql FROM sqlite_master WHERE name='attendance_sessions'");
-  if (row && !/'both'/.test(row.sql)) {
-    db.exec('PRAGMA foreign_keys = OFF; BEGIN;');
-    db.exec(`CREATE TABLE attendance_sessions_new (
+  if (row && !/'both'/.test(row.sql)) { // allow session kind 'both'
+    drv.exec('PRAGMA foreign_keys = OFF; BEGIN;');
+    drv.exec(`CREATE TABLE attendance_sessions_new (
       id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL,
       kind TEXT NOT NULL CHECK (kind IN ('in','out','both')), active INTEGER NOT NULL DEFAULT 1,
       started_by INTEGER, started_at TEXT, ended_at TEXT);
@@ -36,16 +19,14 @@ function tx(fn) {
       DROP TABLE attendance_sessions; ALTER TABLE attendance_sessions_new RENAME TO attendance_sessions;
       COMMIT; PRAGMA foreign_keys = ON;`);
   }
-}
-
-// Migration: multiple punches per day (adds total_minutes and backfills one interval per existing row).
-if (!all('PRAGMA table_info(attendance)').some((c) => c.name === 'total_minutes')) {
-  db.exec('ALTER TABLE attendance ADD COLUMN total_minutes INTEGER NOT NULL DEFAULT 0');
-  db.exec(`INSERT INTO attendance_punches(attendance_id,employee_id,date,in_time,out_time,in_ip,out_ip)
-           SELECT id,employee_id,date,check_in,check_out,in_ip,out_ip FROM attendance
-            WHERE id NOT IN (SELECT attendance_id FROM attendance_punches)`);
-  db.exec(`UPDATE attendance SET total_minutes = CAST((strftime('%s','2000-01-01 '||check_out) - strftime('%s','2000-01-01 '||check_in))/60 AS INTEGER)
-            WHERE check_in IS NOT NULL AND check_out IS NOT NULL AND check_out > check_in`);
+  if (!all('PRAGMA table_info(attendance)').some((c) => c.name === 'total_minutes')) { // multiple punches per day
+    drv.exec('ALTER TABLE attendance ADD COLUMN total_minutes INTEGER NOT NULL DEFAULT 0');
+    drv.exec(`INSERT INTO attendance_punches(attendance_id,employee_id,date,in_time,out_time,in_ip,out_ip)
+             SELECT id,employee_id,date,check_in,check_out,in_ip,out_ip FROM attendance
+              WHERE id NOT IN (SELECT attendance_id FROM attendance_punches)`);
+    drv.exec(`UPDATE attendance SET total_minutes = CAST((strftime('%s','2000-01-01 '||check_out) - strftime('%s','2000-01-01 '||check_in))/60 AS INTEGER)
+              WHERE check_in IS NOT NULL AND check_out IS NOT NULL AND check_out > check_in`);
+  }
 }
 
 const DEFAULT_SETTINGS = {
@@ -64,43 +45,12 @@ const DEFAULT_SETTINGS = {
   qr_ttl_grace_seconds: '20',
   min_checkout_minutes: '5', // minimum minutes between two scans by the same person
 };
-for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
-  run('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', k, v);
-}
-
 // Configurable permissions (report section 3)
 const DEFAULT_PERMS = {
   director: { export_attendance: 1, export_leave: 1, view_reports: 1 },
   asst_director: { export_attendance: 0, export_leave: 0, view_reports: 1 },
   staff: { export_attendance: 1, export_leave: 1, view_reports: 0 }, // own records only
 };
-for (const [role, perms] of Object.entries(DEFAULT_PERMS)) {
-  for (const [perm, allowed] of Object.entries(perms)) {
-    run('INSERT OR IGNORE INTO role_permissions(role,perm,allowed) VALUES(?,?,?)', role, perm, allowed);
-  }
-}
-
-if (!get('SELECT 1 FROM departments LIMIT 1')) {
-  for (const d of ['Administration', 'Operations', 'Accounts', 'Technical', 'Human Resources']) {
-    run('INSERT INTO departments(name) VALUES(?)', d);
-  }
-}
-if (!get('SELECT 1 FROM designations LIMIT 1')) {
-  for (const d of ['Administrator', 'Director', 'Assistant Director', 'Manager', 'Accountant', 'Coordinator', 'Clerk', 'Staff']) {
-    run('INSERT INTO designations(name) VALUES(?)', d);
-  }
-}
-if (!get('SELECT 1 FROM leave_types LIMIT 1')) {
-  const lt = [
-    ['Casual Leave', 'CL', 12, 1, 0, 0, 0],
-    ['Sick Leave', 'SL', 12, 1, 0, 0, 0],
-    ['Earned Leave', 'EL', 15, 1, 1, 30, 0],
-    ['Leave Without Pay', 'LWP', 0, 1, 0, 0, 1],
-  ];
-  for (const x of lt) {
-    run('INSERT INTO leave_types(name,code,annual_entitlement,half_day_allowed,carry_forward,max_carry,unlimited) VALUES(?,?,?,?,?,?,?)', ...x);
-  }
-}
 
 // ---- settings accessors
 function setting(key) {
@@ -165,15 +115,57 @@ function createEmployeeWithUser({ name, email, mobile, role, password, designati
   });
 }
 
-if (!get('SELECT 1 FROM users LIMIT 1')) {
-  const email = process.env.ADMIN_EMAIL || 'admin@mygsrtc.local';
-  const password = process.env.ADMIN_PASSWORD || 'Admin@12345';
-  const id = createEmployeeWithUser({ name: 'System Administrator', email, role: 'admin', password, designation: 'Administrator', department: 'Administration' });
-  run('UPDATE employees SET track_attendance=0 WHERE id=?', id);
-  console.log(`[setup] Created administrator account: ${email}`);
+function seedBase() {
+  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
+    run('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', k, v);
+  }
+
+  for (const [role, perms] of Object.entries(DEFAULT_PERMS)) {
+    for (const [perm, allowed] of Object.entries(perms)) {
+      run('INSERT OR IGNORE INTO role_permissions(role,perm,allowed) VALUES(?,?,?)', role, perm, allowed);
+    }
+  }
+
+  if (!get('SELECT 1 FROM departments LIMIT 1')) {
+    for (const d of ['Administration', 'Operations', 'Accounts', 'Technical', 'Human Resources']) {
+      run('INSERT OR IGNORE INTO departments(name) VALUES(?)', d);
+    }
+  }
+  if (!get('SELECT 1 FROM designations LIMIT 1')) {
+    for (const d of ['Administrator', 'Director', 'Assistant Director', 'Manager', 'Accountant', 'Coordinator', 'Clerk', 'Staff']) {
+      run('INSERT OR IGNORE INTO designations(name) VALUES(?)', d);
+    }
+  }
+  if (!get('SELECT 1 FROM leave_types LIMIT 1')) {
+    const lt = [
+      ['Casual Leave', 'CL', 12, 1, 0, 0, 0],
+      ['Sick Leave', 'SL', 12, 1, 0, 0, 0],
+      ['Earned Leave', 'EL', 15, 1, 1, 30, 0],
+      ['Leave Without Pay', 'LWP', 0, 1, 0, 0, 1],
+    ];
+    for (const x of lt) {
+      run('INSERT OR IGNORE INTO leave_types(name,code,annual_entitlement,half_day_allowed,carry_forward,max_carry,unlimited) VALUES(?,?,?,?,?,?,?)', ...x);
+    }
+  }
 }
 
+// First start: defaults and the Administrator account. A lock keeps several cloud instances starting together from clashing.
+function firstRun() {
+  if (get("SELECT 1 FROM settings WHERE key='seeded_v1'")) return;
+  seedBase();
+  if (!get('SELECT 1 FROM users LIMIT 1')) {
+    const email = process.env.ADMIN_EMAIL || 'admin@mygsrtc.local';
+    const password = process.env.ADMIN_PASSWORD || 'Admin@12345';
+    const id = createEmployeeWithUser({ name: 'System Administrator', email, role: 'admin', password, designation: 'Administrator', department: 'Administration' });
+    run('UPDATE employees SET track_attendance=0 WHERE id=?', id);
+    console.log(`[setup] Created administrator account: ${email}`);
+  }
+  run("INSERT OR IGNORE INTO settings(key,value) VALUES('seeded_v1','1')");
+}
+drv.lock();
+try { firstRun(); } finally { drv.unlock(); }
+
 module.exports = {
-  db, get, all, run, tx, setting, setSetting, allSettings, hasPerm,
+  drv, get, all, run, tx, IS_PG, setting, setSetting, allSettings, hasPerm,
   nextEmpCode, ensureBalances, createEmployeeWithUser,
 };

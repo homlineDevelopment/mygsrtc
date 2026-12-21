@@ -6,12 +6,14 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "seed:demo": "node scripts/seed-demo.js"
+    "seed:demo": "node scripts/seed-demo.js",
+    "test": "node scripts/smoke.js"
   },
   "engines": {
-    "node": ">=22.13"
+    "node": "22.x"
   },
   "dependencies": {
+    "@vercel/functions": "^4.0.6",
     "bcryptjs": "^3.0.2",
     "dotenv": "^16.4.7",
     "ejs": "^3.1.10",
@@ -19,10 +21,14 @@
     "express": "^5.1.0",
     "express-session": "^1.18.1",
     "helmet": "^8.1.0",
-    "jsqr": "^1.4.0",
     "multer": "^2.0.2",
     "pdfkit": "^0.17.1",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
-    "selfsigned": "^5.5.0"
+    "selfsigned": "^5.5.0",
+    "synckit": "^0.12.3"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }
