@@ -51,7 +51,7 @@ router.get('/a/:token', (req, res) => {
   if (!qr.locationRequired()) return record(req, res, v.session, null);
 
   // Location check on: ask the phone where it is, then confirm.
-  if (v.session.office_lat === null || v.session.office_lat === undefined) {
+  if (!qr.fixedOffice() && (v.session.office_lat === null || v.session.office_lat === undefined)) {
     return showResult(res, false, 'Office location not set', qr.checkLocation(v.session, null).error);
   }
   const port = req.app.locals.httpsPort;
@@ -118,7 +118,7 @@ router.get('/attendance/qr.json', requireRole('admin'), async (req, res) => {
   const url = `${qr.baseUrl(req)}/a/${t.token}`;
   const image = await QRCode.toDataURL(url, { width: 560, margin: 1, errorCorrectionLevel: 'M' });
   const count = get(`SELECT COUNT(*) c FROM attendance WHERE date=? AND ${s.kind === 'out' ? 'check_out' : 'check_in'} IS NOT NULL`, s.date).c;
-  res.set('Cache-Control', 'no-store').json({ active: true, kind: s.kind, image, nextIn: t.nextIn, count, host: qr.baseUrl(req), locationOn: qr.locationRequired(), officeSet: s.office_lat !== null && s.office_lat !== undefined, officeAcc: s.office_acc === null || s.office_acc === undefined ? null : Math.round(s.office_acc) });
+  res.set('Cache-Control', 'no-store').json({ active: true, kind: s.kind, image, nextIn: t.nextIn, count, host: qr.baseUrl(req), locationOn: qr.locationRequired(), officeSet: !!qr.fixedOffice() || (s.office_lat !== null && s.office_lat !== undefined), officeAcc: s.office_acc === null || s.office_acc === undefined ? null : Math.round(s.office_acc) });
 });
 
 // ------------------------------------------------------------ dashboard (Admin / Director / Asst. Director)

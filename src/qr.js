@@ -90,8 +90,18 @@ function setOfficeLocation(sessionId, lat, lng, acc) {
   run('UPDATE attendance_sessions SET office_lat=?,office_lng=?,office_acc=?,office_at=? WHERE id=?', lat, lng, Number.isFinite(acc) ? acc : null, T.stamp(), sessionId);
 }
 
+// Fixed office position from Settings (null when not configured).
+function fixedOffice() {
+  const s = (k) => String(setting(k) || '').trim();
+  if (s('office_lat') === '' || s('office_lng') === '') return null;
+  const lat = Number(s('office_lat')), lng = Number(s('office_lng'));
+  return validCoords(lat, lng) ? { lat, lng } : null;
+}
+
 function checkLocation(session, pos) {
   if (!locationRequired()) return { ok: true, dist: null };
+  const fixed = fixedOffice();
+  if (fixed) session = { ...session, office_lat: fixed.lat, office_lng: fixed.lng, office_acc: 0 };
   if (session.office_lat === null || session.office_lat === undefined) {
     return { ok: false, code: 'office', error: 'The office location is not set yet. Ask Administration to keep the QR screen open and allow its location.' };
   }
@@ -127,4 +137,4 @@ function verifyClaim(claim, employeeId) {
   return s && s.active && s.date === T.today() ? s : null;
 }
 
-module.exports = { locationRequired, validCoords, setOfficeLocation, checkLocation, makeClaim, verifyClaim, baseUrl, lanAddresses, activeSession, startSession, endSession, currentToken, validate, ipAllowed };
+module.exports = { fixedOffice, locationRequired, validCoords, setOfficeLocation, checkLocation, makeClaim, verifyClaim, baseUrl, lanAddresses, activeSession, startSession, endSession, currentToken, validate, ipAllowed };

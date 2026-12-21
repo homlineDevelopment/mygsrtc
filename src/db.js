@@ -46,6 +46,8 @@ const DEFAULT_SETTINGS = {
   min_checkout_minutes: '5', // minimum minutes between two scans by the same person
   location_check: '1', // staff must be near the admin's QR screen to mark attendance
   location_radius_m: '150',
+  office_lat: '', // optional fixed office position; when set it replaces the QR screen's own (often inaccurate) location
+  office_lng: '',
 };
 // Configurable permissions (report section 3)
 const DEFAULT_PERMS = {
