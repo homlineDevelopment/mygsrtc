@@ -100,4 +100,18 @@
   <% } %>
 </div>
 <% } %>
+<% if (user.role === 'admin' && !isSelf) { %>
+<div class="card" style="border-color:#f3c6c3">
+  <h2 style="color:#b3261e">Delete this staff record</h2>
+  <p class="mute">This <b>permanently</b> removes <%= emp.name %> and all their attendance, leave, documents and notifications. It cannot be undone. If they have simply left, use <b>Deactivate</b> above instead, which keeps their history. Rows already sent to the Google Sheet are not removed from the sheet.</p>
+  <form method="post" action="/staff/<%= emp.id %>/delete" data-confirm="Permanently delete <%= emp.name %> and all their records? This cannot be undone.">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="form-grid">
+      <div class="field"><label>Type the Employee ID (<b><%= emp.emp_code %></b>) to confirm</label><input name="confirm" autocomplete="off" required></div>
+      <div class="field"><label>Reason (kept in the audit log)</label><input name="reason" required></div>
+    </div>
+    <button class="btn danger" type="submit">Delete permanently</button>
+  </form>
+</div>
+<% } %>
 <%- include('../partials/foot') %>

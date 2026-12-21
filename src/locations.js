@@ -17,7 +17,7 @@ function positions() {
     if (p.out_time && p.out_lat !== null && p.out_lat !== undefined) events.push({ time: p.out_time, kind: 'Check-out', lat: p.out_lat, lng: p.out_lng, dist: p.out_dist });
     for (const ev of events) {
       const cur = latest.get(p.employee_id);
-      if (!cur || ev.time >= cur.time) latest.set(p.employee_id, { ...ev, name: p.name, emp_code: p.emp_code });
+      if (!cur || ev.time >= cur.time) latest.set(p.employee_id, { ...ev, name: p.name, emp_code: p.emp_code, employee_id: p.employee_id });
     }
   }
   const people = [...latest.values()].sort((a, b) => b.time.localeCompare(a.time));

@@ -172,6 +172,50 @@ router.get('/attendance/my', (req, res) => {
   res.render('attendance/my', { title: 'My attendance', ym, rows, totals: att.totals(mx), CODES: att.CODES, prev: T.addMonths(ym, -1), next: T.addMonths(ym, 1) });
 });
 
+
+// ------------------------------------------------------------ deleting (Administration only, always audited)
+// Clear saved scan positions (coordinates and distances). The attendance itself is kept.
+router.post('/locations/delete', requireRole('admin'), (req, res) => {
+  const scope = String(req.body.scope || '');
+  const cols = 'in_lat=NULL,in_lng=NULL,out_lat=NULL,out_lng=NULL,in_dist=NULL,out_dist=NULL';
+  const has = 'WHERE (in_lat IS NOT NULL OR out_lat IS NOT NULL OR in_dist IS NOT NULL OR out_dist IS NOT NULL)';
+  let r, label;
+  if (scope === 'today') { r = run(`UPDATE attendance_punches SET ${cols} ${has} AND date=?`, T.today()); label = "today's"; }
+  else if (scope === 'all') { r = run(`UPDATE attendance_punches SET ${cols} ${has}`); label = 'all'; }
+  else if (scope === 'older') {
+    const days = Math.max(1, Math.min(3650, parseInt(req.body.days, 10) || 30));
+    r = run(`UPDATE attendance_punches SET ${cols} ${has} AND date<?`, T.addDays(T.today(), -days)); label = `older than ${days} days`;
+  } else if (scope === 'person') {
+    const id = Number(req.body.employee_id);
+    if (!get('SELECT 1 FROM employees WHERE id=?', id)) { flash(req, 'err', 'Employee not found.'); return res.redirect('/'); }
+    r = run(`UPDATE attendance_punches SET ${cols} ${has} AND employee_id=?`, id); label = 'saved';
+  } else { flash(req, 'err', 'Choose what to delete.'); return res.redirect('/'); }
+  audit(req, 'locations_delete', 'attendance_punches', null, { scope, count: r.changes, employee_id: scope === 'person' ? Number(req.body.employee_id) : null });
+  flash(req, 'ok', `Deleted ${label} scan locations (${r.changes} scan${r.changes === 1 ? '' : 's'}). Attendance records were kept.`);
+  res.redirect('/');
+});
+
+// Delete one person's attendance for one day (wrong or test entry). Needs a reason.
+router.post('/attendance/delete', requireRole('admin'), (req, res) => {
+  const b = req.body;
+  const emp = get('SELECT id,name,emp_code FROM employees WHERE id=?', b.employee_id);
+  const reason = String(b.reason || '').trim();
+  const back = `/attendance/manual?emp=${encodeURIComponent(b.employee_id || '')}&date=${encodeURIComponent(b.date || '')}`;
+  if (!emp || !T.isDate(b.date)) { flash(req, 'err', 'Choose an employee and a valid date.'); return res.redirect('/attendance'); }
+  if (!reason) { flash(req, 'err', 'A reason is required to delete an attendance record.'); return res.redirect(back); }
+  const a = get('SELECT * FROM attendance WHERE employee_id=? AND date=?', emp.id, b.date);
+  if (!a) { flash(req, 'err', 'There is no attendance record for that person on that date.'); return res.redirect(back); }
+  const pcs = punches.intervals(a.id);
+  tx(() => {
+    run('DELETE FROM sheet_sync_queue WHERE attendance_id=?', a.id);
+    run('DELETE FROM attendance_punches WHERE attendance_id=?', a.id);
+    run('DELETE FROM attendance WHERE id=?', a.id);
+  });
+  audit(req, 'attendance_delete', 'attendance', a.id, { employee: `${emp.emp_code} ${emp.name}`, date: b.date, firstIn: a.check_in, lastOut: a.check_out, totalMinutes: a.total_minutes, intervals: pcs.length, reason });
+  flash(req, 'ok', `Attendance record for ${emp.name} on ${T.fmtDate(b.date)} deleted. (A row already sent to the Google Sheet is not removed from the sheet.)`);
+  res.redirect(`/attendance?date=${b.date}`);
+});
+
 // ------------------------------------------------------------ Admin manual entry / correction (reason + audit mandatory)
 function applyManual(req, { employee_id, date, check_in, check_out, status, reason }) {
   const ci = T.isTime(check_in) ? check_in.slice(0, 5) + ':00' : null;
@@ -195,12 +239,14 @@ function applyManual(req, { employee_id, date, check_in, check_out, status, reas
 
 router.get('/attendance/manual', requireRole('admin'), (req, res) => {
   const emps = all('SELECT e.id,e.name,e.emp_code FROM employees e JOIN users u ON u.employee_id=e.id WHERE e.track_attendance=1 AND u.status=\'active\' ORDER BY e.name');
-  res.render('attendance/manual', { title: 'Manual attendance entry', emps, STATUSES, f: { employee_id: req.query.emp || '', date: T.isDate(req.query.date) ? req.query.date : T.today() }, error: null });
+  const f = { employee_id: req.query.emp || '', date: T.isDate(req.query.date) ? req.query.date : T.today() };
+  const existing = f.employee_id ? get('SELECT * FROM attendance WHERE employee_id=? AND date=?', f.employee_id, f.date) : null;
+  res.render('attendance/manual', { title: 'Manual attendance entry', emps, STATUSES, f, error: null, existing, list: existing ? punches.intervals(existing.id) : [] });
 });
 router.post('/attendance/manual', requireRole('admin'), (req, res) => {
   const b = req.body;
   const emps = all('SELECT e.id,e.name,e.emp_code FROM employees e JOIN users u ON u.employee_id=e.id WHERE e.track_attendance=1 AND u.status=\'active\' ORDER BY e.name');
-  const fail = (error) => res.status(422).render('attendance/manual', { title: 'Manual attendance entry', emps, STATUSES, f: b, error });
+  const fail = (error) => res.status(422).render('attendance/manual', { title: 'Manual attendance entry', emps, STATUSES, f: b, error, existing: null, list: [] });
   if (!get('SELECT 1 FROM employees WHERE id=?', b.employee_id)) return fail('Choose an employee.');
   if (!T.isDate(b.date) || b.date > T.today()) return fail('Choose a valid date that is not in the future.');
   if (!STATUSES.includes(b.status)) return fail('Choose a valid status.');

@@ -186,6 +186,54 @@ class Client {
   const dirLoc = await meena.get('/a/' + tok()); ok(/Too soon|Checked/.test(dirLoc.t), 'location check off -> scan records directly (no location step)');
   dbm.setSetting('location_check', '1');
 
+  // ---------- deleting: saved locations, attendance records, staff
+  const located = (id) => dbm.get('SELECT COUNT(*) c FROM attendance_punches WHERE employee_id=? AND (in_lat IS NOT NULL OR out_lat IS NOT NULL OR in_dist IS NOT NULL)', id).c;
+  ok(located(raviId) > 0 && located(meenaId) > 0, 'both people have saved scan locations before deleting');
+  r = await ravi.post('/locations/delete', { scope: 'all' }); ok(r.status === 403 && located(raviId) > 0, 'staff cannot delete saved locations');
+  await admin.get('/');
+  r = await admin.post('/locations/delete', { scope: 'person', employee_id: String(raviId) });
+  ok(located(raviId) === 0 && located(meenaId) > 0, "one person's saved locations deleted, others kept");
+  ok(!!dbm.get('SELECT 1 FROM attendance WHERE employee_id=?', raviId), 'attendance record kept after deleting locations');
+  r = await admin.post('/locations/delete', { scope: 'older', days: '30' }); ok(located(meenaId) > 0, "'older than 30 days' does not remove today's");
+  r = await admin.post('/locations/delete', { scope: 'today' }); ok(located(meenaId) === 0, "today's saved locations deleted");
+  ok(!!dbm.get("SELECT 1 FROM audit_logs WHERE action='locations_delete'"), 'location deletions are audited');
+
+  r = await admin.get(`/attendance/manual?emp=${meenaId}&date=${T.today()}`); ok(/Delete this day's record/.test(r.t), 'manual page offers deleting an existing record');
+  r = await admin.post('/attendance/delete', { employee_id: String(meenaId), date: T.today(), reason: '' }); ok(!!dbm.get('SELECT 1 FROM attendance WHERE employee_id=? AND date=?', meenaId, T.today()), 'attendance delete needs a reason');
+  r = await ravi.post('/attendance/delete', { employee_id: String(meenaId), date: T.today(), reason: 'x' }); ok(r.status === 403, 'staff cannot delete attendance');
+  await admin.get('/attendance');
+  r = await admin.post('/attendance/delete', { employee_id: String(meenaId), date: T.today(), reason: 'Test entry' });
+  ok(!dbm.get('SELECT 1 FROM attendance WHERE employee_id=? AND date=?', meenaId, T.today()) && dbm.get('SELECT COUNT(*) c FROM attendance_punches WHERE employee_id=?', meenaId).c === 0, 'attendance record and its in/out pairs deleted');
+  ok(!!dbm.get("SELECT 1 FROM audit_logs WHERE action='attendance_delete' AND details LIKE '%Test entry%'"), 'attendance deletion audited with the reason');
+
+  // staff: create a throw-away person with linked data
+  const tid = dbm.createEmployeeWithUser({ name: 'Temp Person', email: 'temp@mygsrtc.local', role: 'staff', password: 'Temp@12345', designation: 'Clerk', department: 'Operations', mustChange: 0 });
+  const tcode = dbm.get('SELECT emp_code FROM employees WHERE id=?', tid).emp_code;
+  const tuser = dbm.get('SELECT id FROM users WHERE employee_id=?', tid).id;
+  const tAtt = dbm.run("INSERT INTO attendance(employee_id,date,check_in,status,source) VALUES(?,?,?,?,?)", tid, T.today(), '09:00:00', 'Present', 'qr').lastInsertRowid;
+  dbm.run('INSERT INTO attendance_punches(attendance_id,employee_id,date,in_time) VALUES(?,?,?,?)', tAtt, tid, T.today(), '09:00:00');
+  const tLeave = dbm.run("INSERT INTO leave_applications(employee_id,leave_type_id,from_date,to_date,days,reason,status,created_at) VALUES(?,?,?,?,?,?,?,?)", tid, 1, iso(d), iso(d), 1, 'temp', 'pending', T.stamp()).lastInsertRowid;
+  dbm.run('INSERT INTO leave_approvals(application_id,user_id,level,action,created_at) VALUES(?,?,?,?,?)', tLeave, tuser, 0, 'submitted', T.stamp());
+  dbm.run("INSERT INTO stored_files(name,mime,size,data,created_at) VALUES(?,?,?,?,?)", 'tempphoto.png', 'image/png', 3, Buffer.from('abc'), T.stamp());
+  dbm.run('UPDATE employees SET photo=? WHERE id=?', 'tempphoto.png', tid);
+  dbm.run('INSERT INTO notifications(user_id,title,created_at) VALUES(?,?,?)', tuser, 'hi', T.stamp());
+  dbm.run('UPDATE employees SET reporting_officer_id=? WHERE id=?', tid, raviId);
+  const tempExists = () => dbm.get('SELECT COUNT(*) c FROM employees WHERE id=?', tid).c;
+  await admin.get('/staff/' + tid);
+  r = await admin.get('/staff/' + tid); ok(/Delete this staff record/.test(r.t), 'staff profile shows the delete section to Administration');
+  r = await ravi.post(`/staff/${tid}/delete`, { confirm: tcode, reason: 'x' }); ok(r.status === 403 && tempExists() === 1, 'staff cannot delete a staff record');
+  r = await admin.post(`/staff/${tid}/delete`, { confirm: 'WRONG', reason: 'x' }); ok(tempExists() === 1, 'wrong Employee ID confirmation blocks the delete');
+  r = await admin.post(`/staff/${tid}/delete`, { confirm: tcode, reason: '' }); ok(tempExists() === 1, 'delete needs a reason');
+  const adminEmpId = dbm.get('SELECT id FROM employees WHERE email=?', 'admin@mygsrtc.local').id;
+  r = await admin.post(`/staff/${adminEmpId}/delete`, { confirm: dbm.get('SELECT emp_code FROM employees WHERE id=?', adminEmpId).emp_code, reason: 'x' }); ok(dbm.get('SELECT COUNT(*) c FROM employees WHERE id=?', adminEmpId).c === 1, 'you cannot delete your own account');
+  r = await admin.post(`/staff/${tid}/delete`, { confirm: tcode.toLowerCase(), reason: 'Left the organisation' });
+  const gone = (sql) => dbm.get(sql, tid).c === 0;
+  ok(tempExists() === 0 && gone('SELECT COUNT(*) c FROM users WHERE employee_id=?') && gone('SELECT COUNT(*) c FROM attendance WHERE employee_id=?') && gone('SELECT COUNT(*) c FROM attendance_punches WHERE employee_id=?') && gone('SELECT COUNT(*) c FROM leave_applications WHERE employee_id=?') && gone('SELECT COUNT(*) c FROM leave_balances WHERE employee_id=?'), 'staff record and all linked data permanently deleted');
+  ok(dbm.get("SELECT COUNT(*) c FROM leave_approvals WHERE application_id=?", tLeave).c === 0 && dbm.get("SELECT COUNT(*) c FROM stored_files WHERE name='tempphoto.png'").c === 0 && dbm.get('SELECT COUNT(*) c FROM notifications WHERE user_id=?', tuser).c === 0, 'their leave history, photo file and notifications deleted too');
+  ok(dbm.get('SELECT reporting_officer_id r FROM employees WHERE id=?', raviId).r === null, 'people who reported to them are left without a reporting officer');
+  ok(!!dbm.get("SELECT 1 FROM audit_logs WHERE action='staff_delete' AND details LIKE '%Left the organisation%'"), 'staff deletion audited with the reason');
+  const gl = C(); r = await gl.login('temp@mygsrtc.local', 'Temp@12345'); ok(r.status === 401, 'deleted person can no longer sign in');
+
   // ---------- reports & access control
   for (const [p, t] of [['/reports/register', 'text/html'], ['/reports/register?format=xlsx', 'sheet'], ['/reports/register?format=pdf', 'pdf'], ['/reports/daily?format=pdf', 'pdf'], ['/reports/yearly?format=xlsx', 'sheet'], ['/reports/leavebalance?format=pdf', 'pdf'], ['/reports/leaveregister?format=xlsx', 'sheet'], ['/reports/exceptions?type=missing&format=xlsx', 'sheet']]) {
     r = await admin.get(p); ok(r.status === 200 && r.type.includes(t), `report ${p}`);

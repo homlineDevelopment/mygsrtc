@@ -13,4 +13,19 @@
   </div>
   <button class="btn" type="submit">Save entry</button> <a class="btn alt" href="/attendance">Cancel</a>
 </form>
+<% if (typeof existing !== 'undefined' && existing) { %>
+<div class="card" style="max-width:640px">
+  <h2>Existing record for <%= T.fmtDate(f.date) %></h2>
+  <p>
+    <% list.forEach((p) => { %><span class="badge"><%= p.in_time ? T.fmtTime(p.in_time) : '?' %> – <%= p.out_time ? T.fmtTime(p.out_time) : 'in office' %></span> <% }) %>
+    <% if (existing.total_minutes) { %><b>Total <%= T.fmtDur(existing.total_minutes) %></b><% } %>
+    <small class="mute">· <%= existing.status %> · source: <%= existing.source %></small>
+  </p>
+  <form method="post" action="/attendance/delete" class="row" data-confirm="Delete this attendance record? This cannot be undone.">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="employee_id" value="<%= f.employee_id %>"><input type="hidden" name="date" value="<%= f.date %>">
+    <input class="grow" name="reason" placeholder="Reason for deleting (required, kept in the audit log)" required>
+    <button class="btn danger" type="submit">Delete this day's record</button>
+  </form>
+</div>
+<% } %>
 <%- include('../partials/foot') %>

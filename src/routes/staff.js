@@ -189,6 +189,51 @@ router.post('/staff/:id/reset', requireRole('admin'), (req, res) => {
   res.redirect(`/staff/${id}`);
 });
 
+
+// ------------------------------------------------------------ permanent delete (Administration only)
+// Removes the person and everything linked to them. Deactivating keeps history and is usually the better choice.
+router.post('/staff/:id/delete', requireRole('admin'), (req, res) => {
+  const id = Number(req.params.id);
+  const emp = get(`${SELECT_EMP} WHERE e.id=?`, id);
+  if (!emp) return res.status(404).render('error', { title: 'Not found', message: 'Employee not found.' });
+  const back = `/staff/${id}`;
+  if (id === req.user.employee_id) { flash(req, 'err', 'You cannot delete your own account.'); return res.redirect(back); }
+  if (String(req.body.confirm || '').trim().toUpperCase() !== String(emp.emp_code).toUpperCase()) {
+    flash(req, 'err', `Type the Employee ID (${emp.emp_code}) exactly to confirm the deletion.`); return res.redirect(back);
+  }
+  const reason = String(req.body.reason || '').trim();
+  if (!reason) { flash(req, 'err', 'A reason is required to delete a staff record.'); return res.redirect(back); }
+
+  const n = (sql) => get(sql, id).c;
+  const counts = {
+    attendance: n('SELECT COUNT(*) c FROM attendance WHERE employee_id=?'),
+    leave: n('SELECT COUNT(*) c FROM leave_applications WHERE employee_id=?'),
+    documents: n('SELECT COUNT(*) c FROM employee_documents WHERE employee_id=?'),
+  };
+  const files = [emp.photo,
+    ...all('SELECT file f FROM employee_documents WHERE employee_id=?', id).map((r) => r.f),
+    ...all('SELECT attachment f FROM leave_applications WHERE employee_id=? AND attachment IS NOT NULL', id).map((r) => r.f)].filter(Boolean);
+  tx(() => {
+    run('DELETE FROM leave_approvals WHERE application_id IN (SELECT id FROM leave_applications WHERE employee_id=?)', id);
+    run('DELETE FROM leave_applications WHERE employee_id=?', id);
+    run('DELETE FROM leave_balances WHERE employee_id=?', id);
+    run('DELETE FROM sheet_sync_queue WHERE attendance_id IN (SELECT id FROM attendance WHERE employee_id=?)', id);
+    run('DELETE FROM attendance_punches WHERE employee_id=?', id);
+    run('DELETE FROM attendance WHERE employee_id=?', id);
+    run('DELETE FROM attendance_corrections WHERE employee_id=?', id);
+    run('DELETE FROM employee_documents WHERE employee_id=?', id);
+    for (const f of files) run('DELETE FROM stored_files WHERE name=?', f);
+    run('DELETE FROM notifications WHERE user_id=?', emp.user_id);
+    run('DELETE FROM sessions WHERE sess LIKE ? OR sess LIKE ?', `%"userId":${emp.user_id},%`, `%"userId":${emp.user_id}}%`);
+    run('UPDATE employees SET reporting_officer_id=NULL WHERE reporting_officer_id=?', id);
+    run('DELETE FROM users WHERE employee_id=?', id);
+    run('DELETE FROM employees WHERE id=?', id);
+  });
+  audit(req, 'staff_delete', 'employee', id, { name: emp.name, emp_code: emp.emp_code, role: emp.role, reason, deleted: counts });
+  flash(req, 'ok', `${emp.name} (${emp.emp_code}) was permanently deleted, with ${counts.attendance} attendance record(s), ${counts.leave} leave application(s) and ${counts.documents} document(s). Rows already sent to the Google Sheet stay there.`);
+  res.redirect('/staff');
+});
+
 // ------------------------------------------------------------ documents (Admin only)
 router.post('/staff/:id/docs', requireRole('admin'), safeUpload(docUpload, 'file'), (req, res) => {
   const id = Number(req.params.id);
