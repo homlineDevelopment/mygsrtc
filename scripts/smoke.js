@@ -167,6 +167,21 @@ class Client {
   ok(r.status === 200 && /Locations/.test(r.t) && /Office screen/.test(r.t) && /maps\?q=23\.0225/.test(r.t), 'admin dashboard shows the office screen location with a map link');
   ok(/Meena Coordinator/.test(r.t) && /Ravi Accountant/.test(r.t) && /<svg class="locplot"/.test(r.t), 'dashboard lists where staff scanned from, with a plot');
   r = await ad.get('/'); ok(!/Locations/.test(r.t), 'locations card is for Administration only');
+  // ---------- "My current location" card
+  r = await ravi.get('/'); ok(r.status === 200 && /id="myLoc"/.test(r.t) && /mylocation\.js/.test(r.t), 'staff dashboard has the My current location card');
+  r = await admin.get('/'); ok(/id="myLoc"/.test(r.t) && /mlSetOffice/.test(r.t), 'admin dashboard has the card with a "use as office location" button');
+  r = await dir.get('/'); ok(!/id="myLoc"/.test(r.t), 'card is not shown to Director');
+  r = await ravi.get('/'); 
+  r = await ravi.json('/location/check', { lat: OFFICE.lat + 0.0003, lng: OFFICE.lng, acc: 10 });
+  ok(r.status === 200 && r.j.office === 'screen' && r.j.inside === true && r.j.dist >= 20 && r.j.dist <= 45 && r.j.required === true, `staff near the office screen: ${r.j.dist} m, inside`);
+  r = await ravi.json('/location/check', { lat: OFFICE.lat + 0.02, lng: OFFICE.lng, acc: 10 });
+  ok(r.j.inside === false && r.j.dist > 2000 && /m from the office screen/.test(r.j.note), `staff far away: ${r.j.dist} m, outside`);
+  r = await ravi.json('/location/check', { lat: 'x', lng: 1, acc: 1 }); ok(r.status === 400, 'invalid coordinates rejected');
+  dbm.setSetting('office_lat', String(OFFICE.lat + 0.01)); dbm.setSetting('office_lng', String(OFFICE.lng));
+  r = await ravi.json('/location/check', { lat: OFFICE.lat + 0.01, lng: OFFICE.lng, acc: 5 });
+  ok(r.j.office === 'fixed' && r.j.dist <= 2 && r.j.inside === true, 'a fixed office location from Settings takes priority');
+  r = await admin.get('/'); ok(/fixed in Settings/.test(r.t), 'admin map card names the fixed office location');
+  dbm.setSetting('office_lat', ''); dbm.setSetting('office_lng', '');
   dbm.setSetting('location_check', '0');
   const dirLoc = await meena.get('/a/' + tok()); ok(/Too soon|Checked/.test(dirLoc.t), 'location check off -> scan records directly (no location step)');
   dbm.setSetting('location_check', '1');

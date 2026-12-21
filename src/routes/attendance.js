@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const QRCode = require('qrcode');
-const { get, all, run, tx } = require('../db');
+const { get, all, run, tx, setting } = require('../db');
 const { requireRole } = require('../auth');
 const { audit } = require('../audit');
 const { notify, notifyRole } = require('../notify');
@@ -75,6 +75,20 @@ router.post('/a/confirm', (req, res) => {
   }
   return record(req, res, session, c.dist === null ? null : { dist: c.dist, lat: pos.lat, lng: pos.lng });
 });
+
+// "My current location" card: tells the person how far they are from the office. Nothing is stored.
+router.post('/location/check', (req, res) => {
+  const lat = parseFloat(req.body.lat), lng = parseFloat(req.body.lng), acc = parseFloat(req.body.acc);
+  if (!qr.validCoords(lat, lng)) return res.status(400).json({ ok: false, error: 'Invalid location.' });
+  const radius = Number(setting('location_radius_m')) || 150;
+  const base = { ok: true, required: qr.locationRequired(), radius };
+  const off = qr.effectiveOffice();
+  if (!off) return res.json({ ...base, office: 'none' });
+  const dist = Math.round(qr.distance(off.lat, off.lng, lat, lng));
+  const c = qr.checkLocation({ office_lat: off.lat, office_lng: off.lng, office_acc: off.acc || 0 }, { lat, lng, acc: Number.isFinite(acc) ? acc : 0 });
+  res.set('Cache-Control', 'no-store').json({ ...base, office: off.source, dist, inside: c.ok || locationOff(c), note: c.ok ? null : c.error });
+});
+const locationOff = () => !qr.locationRequired();
 
 // The admin's QR screen reports where the office screen is (refreshed while the page is open).
 router.post('/attendance/session/location', requireRole('admin'), (req, res) => {

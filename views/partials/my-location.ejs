@@ -1,0 +1,18 @@
+<div class="card" id="myLoc" data-role="<%= user.role %>">
+  <div class="row between">
+    <h2 class="mb0">📍 My current location</h2>
+    <span class="mute">Live on this device · not saved</span>
+  </div>
+  <div id="mlState" class="notice" style="margin-top:.7rem">Finding your location… tap <b>Allow</b> if the browser asks.</div>
+  <dl class="kv" id="mlInfo" hidden style="margin-top:.7rem">
+    <dt>Position</dt><dd><b id="mlCoords">–</b> · <a id="mlMap" href="#" target="_blank" rel="noopener">Open in Maps</a></dd>
+    <dt>Accuracy</dt><dd id="mlAcc">–</dd>
+    <dt>Updated</dt><dd id="mlTime">–</dd>
+    <dt id="mlDistLabel">From the office</dt><dd id="mlDist">–</dd>
+  </dl>
+  <div class="row" style="margin-top:.7rem">
+    <button class="btn alt sm" id="mlRetry" type="button" hidden>Try again</button>
+    <% if (user.role === 'admin') { %><button class="btn sm" id="mlSetOffice" type="button" hidden>Use this position as the office screen location</button><% } %>
+  </div>
+  <div id="mlMsg" class="mute" style="margin-top:.4rem" hidden></div>
+</div>

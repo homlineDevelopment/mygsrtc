@@ -5,8 +5,7 @@ const T = require('./time');
 
 function positions() {
   const s = qr.activeSession();
-  const hasOffice = s && s.office_lat !== null && s.office_lat !== undefined;
-  const office = hasOffice ? { lat: s.office_lat, lng: s.office_lng, acc: s.office_acc, at: s.office_at } : null;
+  const office = qr.effectiveOffice();
 
   // each person's most recent located scan today
   const rows = all(

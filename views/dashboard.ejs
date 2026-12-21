@@ -16,6 +16,7 @@
       <a class="btn alt" href="/idcard">My ID card</a>
     </div>
   </div>
+  <%- include('partials/my-location') %>
   <div class="grid g4">
     <div class="stat ok"><b><%= monthTotals.present %></b><span>Days present this month</span></div>
     <div class="stat warn"><b><%= monthTotals.LT %></b><span>Late arrivals</span></div>
@@ -58,6 +59,7 @@
   <div class="grid g-main mt">
     <div>
       <% if (user.role === 'admin') { %>
+      <%- include('partials/my-location') %>
       <div class="card row between">
         <div><h2 class="mb0">Attendance QR</h2><span class="mute"><%= session ? 'A ' + (session.kind === 'in' ? 'check-in' : 'check-out') + ' session is running.' : 'No session is running.' %></span></div>
         <a class="btn amber" href="/attendance/session"><%= session ? 'Open QR screen' : 'Start attendance' %></a>
@@ -83,4 +85,4 @@
     <div><%- include('partials/side-cards') %></div>
   </div>
 <% } %>
-<%- include('partials/foot') %>
+<%- include('partials/foot', { scripts: ['mylocation.js'] }) %>

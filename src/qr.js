@@ -98,6 +98,16 @@ function fixedOffice() {
   return validCoords(lat, lng) ? { lat, lng } : null;
 }
 
+
+// The point staff are measured against: the fixed position from Settings if set, otherwise the QR screen's own position.
+function effectiveOffice() {
+  const fixed = fixedOffice();
+  if (fixed) return { lat: fixed.lat, lng: fixed.lng, acc: 0, at: null, source: 'fixed' };
+  const s = activeSession();
+  if (s && s.office_lat !== null && s.office_lat !== undefined) return { lat: s.office_lat, lng: s.office_lng, acc: s.office_acc, at: s.office_at, source: 'screen' };
+  return null;
+}
+
 function checkLocation(session, pos) {
   if (!locationRequired()) return { ok: true, dist: null };
   const fixed = fixedOffice();
@@ -137,4 +147,4 @@ function verifyClaim(claim, employeeId) {
   return s && s.active && s.date === T.today() ? s : null;
 }
 
-module.exports = { fixedOffice, locationRequired, validCoords, setOfficeLocation, checkLocation, makeClaim, verifyClaim, baseUrl, lanAddresses, activeSession, startSession, endSession, currentToken, validate, ipAllowed };
+module.exports = { effectiveOffice, distance: metres, fixedOffice, locationRequired, validCoords, setOfficeLocation, checkLocation, makeClaim, verifyClaim, baseUrl, lanAddresses, activeSession, startSession, endSession, currentToken, validate, ipAllowed };
