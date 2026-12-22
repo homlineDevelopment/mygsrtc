@@ -1,4 +1,14 @@
 <%- include('partials/head') %>
+<button type="button" class="qr-fab" id="loginQrBtn" aria-expanded="false" aria-controls="loginQr">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v0M14 20h3M20 17v4"/></svg>
+  <span>Attendance QR</span>
+</button>
+<section class="login-qr" id="loginQr" hidden>
+  <button type="button" class="qr-close" id="loginQrClose" aria-label="Close">&times;</button>
+  <h2>Mark attendance</h2>
+  <img id="loginQrImg" alt="Attendance QR code" width="200" height="200" hidden>
+  <p class="mute" id="loginQrNote">Loading…</p>
+</section>
 <div class="auth-card">
   <img class="auth-logo" src="/static/img/logo.png" alt="<%= org.org_name %> logo" width="120" height="120">
   <h1><%= org.org_name %></h1>
@@ -13,10 +23,5 @@
     <button class="btn block" type="submit">Sign in</button>
   </form>
   <p class="center mute" style="margin-top:1rem"><a href="/forgot">Forgot password?</a></p>
-  <section class="login-qr" id="loginQr" hidden>
-    <h2>Mark attendance</h2>
-    <img id="loginQrImg" alt="Attendance QR code" width="180" height="180">
-    <p class="mute" id="loginQrNote">Scan with your phone camera, then sign in. Refreshes in <b id="loginQrLeft">0</b>s.</p>
-  </section>
 </div>
 <%- include('partials/foot', { scripts: ['login-qr.js'] }) %>
