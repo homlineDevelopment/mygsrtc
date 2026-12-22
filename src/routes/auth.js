@@ -5,10 +5,22 @@ const A = require('../auth');
 const { audit } = require('../audit');
 const T = require('../time');
 const { flash } = require('../util');
+const QRCode = require('qrcode');
+const qr = require('../qr');
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
   res.render('login', { title: 'Sign in', error: null, ident: '' });
+});
+
+// Live attendance QR for the sign-in page (only while an administrator has a session running).
+router.get('/login/qr.json', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const s = qr.activeSession();
+  if (!s) return res.json({ active: false });
+  const t = qr.currentToken(s);
+  const image = await QRCode.toDataURL(`${qr.baseUrl(req)}/a/${t.token}`, { width: 360, margin: 1, errorCorrectionLevel: 'M' });
+  res.json({ active: true, kind: s.kind, image, nextIn: t.nextIn });
 });
 
 router.post('/login', (req, res) => {

@@ -13,5 +13,10 @@
     <button class="btn block" type="submit">Sign in</button>
   </form>
   <p class="center mute" style="margin-top:1rem"><a href="/forgot">Forgot password?</a></p>
+  <section class="login-qr" id="loginQr" hidden>
+    <h2>Mark attendance</h2>
+    <img id="loginQrImg" alt="Attendance QR code" width="180" height="180">
+    <p class="mute" id="loginQrNote">Scan with your phone camera, then sign in. Refreshes in <b id="loginQrLeft">0</b>s.</p>
+  </section>
 </div>
-<%- include('partials/foot') %>
+<%- include('partials/foot', { scripts: ['login-qr.js'] }) %>
