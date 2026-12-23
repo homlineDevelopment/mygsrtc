@@ -1,4 +1,8 @@
 require('dotenv').config();
+// In production the session/claim signing key must be set; the built-in fallback is public.
+if ((process.env.VERCEL || process.env.NODE_ENV === 'production') && String(process.env.SESSION_SECRET || '').length < 16) {
+  throw new Error('SESSION_SECRET is required in production (set a long random value, at least 16 characters).');
+}
 const path = require('path');
 const express = require('express');
 const session = require('express-session');
